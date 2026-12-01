@@ -5,6 +5,15 @@
     },
     "turn_off_all_zones": {
       "service": "mdi:radiator-off"
+    },
+    "run_valve_exercise": {
+      "service": "mdi:valve-open"
+    },
+    "cancel_valve_exercise": {
+      "service": "mdi:valve-closed"
+    },
+    "set_away_mode": {
+      "service": "mdi:home-export-outline"
     }
   }
 }

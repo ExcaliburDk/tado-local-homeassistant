@@ -17,3 +17,47 @@ resume_all_schedules:
       example: "false"
       selector:
         boolean:
+
+run_valve_exercise:
+  description: "Run a Valve Exercise (summer flush) to exercise radiator valves and prevent sticking."
+  fields:
+    zone_id:
+      required: false
+      description: "Optional zone ID to flush only one room. Leave empty to flush all heating zones."
+      example: 1
+      selector:
+        number:
+          min: 1
+          mode: box
+
+cancel_valve_exercise:
+  description: "Stop active Valve Exercise flush and restore previous room states."
+  fields:
+    zone_id:
+      required: false
+      description: "Optional zone ID to cancel. Leave empty to cancel all active flushes."
+      example: 1
+      selector:
+        number:
+          min: 1
+          mode: box
+
+set_away_mode:
+  description: "Activate or deactivate local Away Mode across all zones."
+  fields:
+    is_away:
+      required: true
+      description: "True to enable Away Mode (eco temperature), False to return Home."
+      example: true
+      selector:
+        boolean:
+    away_temp:
+      required: false
+      description: "Optional eco target temperature in °C when Away Mode is activated."
+      example: 16.0
+      selector:
+        number:
+          min: 5
+          max: 25
+          step: 0.5
+          unit_of_measurement: "°C"

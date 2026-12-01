@@ -87,11 +87,40 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     if isinstance(devices_json, dict)
                     else devices_json
                 )
+                away_mode = (
+                    zones_json.get("away_mode")
+                    if isinstance(zones_json, dict)
+                    else None
+                )
+
+                # Optional Skills API endpoints (graceful fallback on older server builds)
+                skills_data = {}
+                air_comfort = {}
+                try:
+                    async with session.get(f"{base_url}/api/skills") as resp_skills:
+                        if resp_skills.status == 200:
+                            s_json = await resp_skills.json()
+                            if isinstance(s_json, dict):
+                                skills_data = s_json.get("skills", {})
+                except Exception:
+                    pass
+
+                try:
+                    async with session.get(f"{base_url}/api/skills/air_comfort") as resp_comfort:
+                        if resp_comfort.status == 200:
+                            c_json = await resp_comfort.json()
+                            if isinstance(c_json, dict):
+                                air_comfort = c_json.get("air_comfort", {})
+                except Exception:
+                    pass
 
                 return {
                     "zones": zones_list,
                     "devices": devices_list,
                     "status": status_info,
+                    "skills": skills_data,
+                    "air_comfort": air_comfort,
+                    "away_mode": away_mode,
                 }
 
         except Exception as err:
@@ -172,6 +201,9 @@ def handle_event(coordinator: DataUpdateCoordinator, event: dict) -> None:
     zones_list = current_data.get("zones", [])
     devices_list = current_data.get("devices", [])
     status_info = current_data.get("status", None)
+    skills_data = current_data.get("skills", {})
+    air_comfort = current_data.get("air_comfort", {})
+    away_mode = current_data.get("away_mode", None)
     updated = False
 
     if event_type == "zone":
@@ -196,12 +228,57 @@ def handle_event(coordinator: DataUpdateCoordinator, event: dict) -> None:
                     updated = True
                     break
 
+    elif event_type == "skill_away_mode":
+        is_away = bool(event.get("is_away", False))
+        away_temp = event.get("away_temp")
+        if not isinstance(away_mode, dict):
+            away_mode = {}
+        away_mode["is_away"] = is_away
+        if away_temp is not None:
+            away_mode["away_temp"] = away_temp
+        if isinstance(skills_data, dict) and isinstance(skills_data.get("away_mode"), dict):
+            skills_data["away_mode"].setdefault("config", {})["is_away"] = is_away
+        updated = True
+
+    elif event_type == "skill_valve_exercise":
+        zone_id = event.get("zone_id")
+        status_val = event.get("status")
+        is_ex = status_val == "started"
+        for zone in zones_list:
+            zid = zone.get("zone_id") or zone.get("id")
+            if zid == zone_id:
+                zone["valve_exercise_active"] = is_ex
+                if isinstance(zone.get("valve_exercise"), dict):
+                    zone["valve_exercise"]["is_exercising"] = is_ex
+                    if status_val == "completed":
+                        zone["valve_exercise"]["days_inactive"] = 0
+                        zone["valve_exercise"]["needs_exercise"] = False
+                        zone["valve_exercise"]["exercise_count"] = (
+                            zone["valve_exercise"].get("exercise_count", 0) + 1
+                        )
+                updated = True
+                break
+
+    elif event_type == "skill_open_window":
+        zone_id = event.get("zone_id")
+        status_val = event.get("status")
+        is_open = status_val == "opened"
+        for zone in zones_list:
+            zid = zone.get("zone_id") or zone.get("id")
+            if zid == zone_id:
+                zone["open_window_active"] = is_open
+                updated = True
+                break
+
     if updated:
         coordinator.async_set_updated_data(
             {
                 "zones": zones_list,
                 "devices": devices_list,
                 "status": status_info,
+                "skills": skills_data,
+                "air_comfort": air_comfort,
+                "away_mode": away_mode,
             }
         )
 

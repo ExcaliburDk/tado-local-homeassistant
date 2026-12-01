@@ -52,6 +52,18 @@
       "target_temperature": {
         "name": "Target Temperature"
       },
+      "dew_point": {
+        "name": "Dew Point"
+      },
+      "mold_risk": {
+        "name": "Mold Risk"
+      },
+      "heating_rate": {
+        "name": "Learned Heating Rate"
+      },
+      "valve_inactivity": {
+        "name": "Valve Inactivity"
+      },
       "server_status": {
         "name": "Server status"
       },
@@ -84,8 +96,37 @@
       "cooling_active": {
         "name": "Cooling"
       },
+      "open_window": {
+        "name": "Open Window"
+      },
+      "valve_exercising": {
+        "name": "Valve Exercise Active"
+      },
       "battery_low": {
         "name": "Battery"
+      }
+    },
+    "switch": {
+      "away_mode": {
+        "name": "Away Mode"
+      },
+      "local_schedule": {
+        "name": "Local Schedule"
+      },
+      "skill_open_window": {
+        "name": "Skill: Open Window Auto-Assist"
+      },
+      "skill_early_start": {
+        "name": "Skill: Adaptive Early Start"
+      },
+      "skill_valve_exercise": {
+        "name": "Skill: Valve Exercise (Summer Flush)"
+      },
+      "skill_air_comfort": {
+        "name": "Skill: Air Comfort & Mold Risk"
+      },
+      "skill_care_protect": {
+        "name": "Skill: Care & Protect"
       }
     },
     "text": {
@@ -102,6 +143,18 @@
       },
       "identify": {
         "name": "Identify (Blink Display)"
+      },
+      "valve_exercise_all": {
+        "name": "Flush All Valves"
+      },
+      "valve_exercise_cancel_all": {
+        "name": "Stop Valve Flush"
+      },
+      "zone_valve_flush": {
+        "name": "Flush Valve"
+      },
+      "zone_resume_heating": {
+        "name": "Resume Heating (Cancel Window)"
       }
     }
   },
@@ -123,6 +176,40 @@
         "persistent": {
           "name": "Persistent (or temporary)",
           "description": "Whether to make the change persistent (=true, send to Cloud) or temporary (=false) until the next schedule change."
+        }
+      }
+    },
+    "run_valve_exercise": {
+      "name": "Run Valve Exercise (Summer Flush)",
+      "description": "Trigger valve exercise flush for a single zone or all heating zones.",
+      "fields": {
+        "zone_id": {
+          "name": "Zone ID (optional)",
+          "description": "Optional zone ID to flush only one room. Leave empty to flush all heating zones."
+        }
+      }
+    },
+    "cancel_valve_exercise": {
+      "name": "Stop Valve Exercise",
+      "description": "Stop active valve exercise flush and restore previous room states.",
+      "fields": {
+        "zone_id": {
+          "name": "Zone ID (optional)",
+          "description": "Optional zone ID to cancel. Leave empty to cancel all active flushes."
+        }
+      }
+    },
+    "set_away_mode": {
+      "name": "Set Away Mode",
+      "description": "Activate or deactivate local Away Mode across all zones.",
+      "fields": {
+        "is_away": {
+          "name": "Away Mode Active",
+          "description": "True to activate Away Mode (eco temperature), False to return Home."
+        },
+        "away_temp": {
+          "name": "Eco Temperature",
+          "description": "Optional target eco temperature in °C."
         }
       }
     }

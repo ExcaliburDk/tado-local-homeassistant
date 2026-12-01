@@ -3,7 +3,7 @@
 ![Tado Local](https://img.shields.io/badge/Tado-Local_Control-blue.svg)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Compatible-green.svg)
 ![IoT Class](https://img.shields.io/badge/IoT_Class-Local_Push-orange.svg)
-![Latest Version](https://img.shields.io/badge/Version-v1.1.6-brightgreen.svg)
+![Latest Version](https://img.shields.io/badge/Version-v1.2.0-brightgreen.svg)
 ![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)
 
 ## 🚀 Introduction
@@ -40,6 +40,20 @@ Unlike the standard Tado cloud integration, **this component does not rely on Ta
 ---
 
 ## 📋 Changelog
+
+### v1.2.0
+- 🚿 **Valve Exercise (Summer Flush)**:
+  - Added **Flush All Valves** and **Stop Valve Flush** buttons on the Tado Bridge device.
+  - Added per-room **Flush Valve** buttons (`TadoZoneValveFlushButton`), **Valve Exercise Active** binary sensor, and **Valve Inactivity** (days) diagnostic sensor.
+- 🚶 **Local Away Mode & Skills Switches**:
+  - Added **Away Mode** switch (`switch.*_away_mode`), per-zone **Local Schedule** switches, and global Skill toggle switches (`open_window`, `early_start`, `valve_exercise`, `air_comfort`, `care_protect`).
+- 🪟 **Resume Heating from Window Pause**:
+  - Added per-room **Resume Heating (Cancel Window)** button (`TadoZoneResumeHeatingButton`).
+- 🍃 **Air Comfort & Early Start Sensors**:
+  - Added per-room **Dew Point**, **Mold Risk**, and **Learned Heating Rate (°C/h)** sensors.
+- ⚡ **Instant SSE Updates & New Services**:
+  - Real-time SSE handling for `skill_away_mode`, `skill_valve_exercise`, and `skill_open_window`.
+  - Added services: `tado_local.run_valve_exercise`, `tado_local.cancel_valve_exercise`, and `tado_local.set_away_mode`.
 
 ### v1.1.6
 - ✨ **Identify (Blink Display)**: Added `TadoIdentifyButton` entity for all radiator thermostats (`button.tado_<room>_<serial>_identify`). Pressing it physically blinks the LED display on the valve via HomeKit identify routine.

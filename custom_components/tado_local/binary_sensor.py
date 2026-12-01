@@ -32,8 +32,11 @@ async def async_setup_entry(
     for zone in zones:
         entities.append(TadoZoneHeating(coordinator, zone))
         entities.append(TadoZoneOpenWindow(coordinator, zone))
-        if zone.get("zone_type", "HEATING") == "AIR_CONDITIONING":
+        ztype = zone.get("zone_type", "HEATING")
+        if ztype == "AIR_CONDITIONING":
             entities.append(TadoZoneCooling(coordinator, zone))
+        if ztype in ("HEATING", "", None):
+            entities.append(TadoZoneValveExercising(coordinator, zone))
 
     devices = coordinator.data.get("devices", []) if coordinator.data else []
     for device in devices:
@@ -146,6 +149,41 @@ class TadoZoneOpenWindow(CoordinatorEntity, BinarySensorEntity):
             if zid == self._zone_id:
                 state = zone.get("state", zone)
                 return state.get("window_open", False)
+        return False
+
+
+class TadoZoneValveExercising(CoordinatorEntity, BinarySensorEntity):
+    """Binary sensor indicating whether Valve Exercise (summer flush) is active for the zone."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:pipe-valve"
+    _attr_translation_key = "valve_exercising"
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator)
+        self._zone_id = zone_data.get("zone_id") or zone_data.get("id")
+        self._zone_name = zone_data.get("name")
+        self._attr_unique_id = f"tado_local_valve_exercising_{self._zone_id}"
+        self._tado_zone_id = zone_data.get("tado_zone_id", "")
+
+    @property
+    def device_info(self):
+        return {
+            "configuration_url": f"https://app.tado.com/en/main/home/zoneV2/{self._tado_zone_id}/",
+            "identifiers": {(DOMAIN, "zone", self._zone_id)},
+            "name": self._zone_name,
+            "manufacturer": MANUFACTURER,
+            "model": format_model("zone_control"),
+        }
+
+    @property
+    def is_on(self):
+        zones = self.coordinator.data.get("zones", []) if self.coordinator.data else []
+        for zone in zones:
+            zid = zone.get("zone_id") or zone.get("id")
+            if zid == self._zone_id:
+                return bool(zone.get("valve_exercise_active", False))
         return False
 
 

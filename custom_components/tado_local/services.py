@@ -42,11 +42,62 @@ async def async_setup_services(
         await _async_send_all_zones_update(False, persistent)
         await coordinator.async_request_refresh()
 
+    async def handle_run_valve_exercise(call: ServiceCall) -> None:
+        """Service to trigger summer valve flush across all zones or a single zone."""
+        zone_id = call.data.get("zone_id")
+        params = {"zone_id": int(zone_id)} if zone_id is not None else None
+        url = f"{base_url}/api/skills/valve_exercise/run"
+        try:
+            async with session.post(url, params=params) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error running valve exercise: %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error running valve exercise: %s", err)
+        await coordinator.async_request_refresh()
+
+    async def handle_cancel_valve_exercise(call: ServiceCall) -> None:
+        """Service to cancel active valve exercise across all zones or a single zone."""
+        zone_id = call.data.get("zone_id")
+        params = {"zone_id": int(zone_id)} if zone_id is not None else None
+        url = f"{base_url}/api/skills/valve_exercise/cancel"
+        try:
+            async with session.post(url, params=params) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error cancelling valve exercise: %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error cancelling valve exercise: %s", err)
+        await coordinator.async_request_refresh()
+
+    async def handle_set_away_mode(call: ServiceCall) -> None:
+        """Service to activate or deactivate local Away Mode."""
+        is_away = bool(call.data.get("is_away", False))
+        away_temp = call.data.get("away_temp")
+        payload = {"is_away": is_away}
+        if away_temp is not None:
+            payload["away_temp"] = float(away_temp)
+        url = f"{base_url}/api/skills/away"
+        try:
+            async with session.post(url, json=payload) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error setting away mode: %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error setting away mode: %s", err)
+        await coordinator.async_request_refresh()
+
     hass.services.async_register(
         DOMAIN, "resume_all_schedules", handle_resume_schedules
     )
     hass.services.async_register(
         DOMAIN, "turn_off_all_zones", handle_turn_off_all
+    )
+    hass.services.async_register(
+        DOMAIN, "run_valve_exercise", handle_run_valve_exercise
+    )
+    hass.services.async_register(
+        DOMAIN, "cancel_valve_exercise", handle_cancel_valve_exercise
+    )
+    hass.services.async_register(
+        DOMAIN, "set_away_mode", handle_set_away_mode
     )
 
 
@@ -54,3 +105,6 @@ async def async_unload_services(hass: HomeAssistant) -> None:
     """Unload Tado Local services."""
     hass.services.async_remove(DOMAIN, "resume_all_schedules")
     hass.services.async_remove(DOMAIN, "turn_off_all_zones")
+    hass.services.async_remove(DOMAIN, "run_valve_exercise")
+    hass.services.async_remove(DOMAIN, "cancel_valve_exercise")
+    hass.services.async_remove(DOMAIN, "set_away_mode")

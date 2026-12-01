@@ -1,0 +1,204 @@
+import logging
+from homeassistant.components.switch import SwitchEntity
+from homeassistant.core import HomeAssistant
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.const import EntityCategory
+
+from .const import DOMAIN, MANUFACTURER, MASTER_DEVICE, format_model
+
+_LOGGER = logging.getLogger(__name__)
+
+SKILL_IDS = [
+    ("open_window", "mdi:window-open-variant"),
+    ("early_start", "mdi:clock-fast"),
+    ("valve_exercise", "mdi:pipe-valve"),
+    ("air_comfort", "mdi:air-filter"),
+    ("care_protect", "mdi:shield-check-outline"),
+]
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
+    """Set up Tado Local switches."""
+    data = hass.data[DOMAIN][entry.entry_id]
+    coordinator = data["coordinator"]
+    base_url = data["base_url"]
+
+    entities = []
+    devices = coordinator.data.get("devices", []) if coordinator.data else []
+    skills = coordinator.data.get("skills", {}) if coordinator.data else {}
+
+    for device in devices:
+        if device.get("device_type") == MASTER_DEVICE:
+            entities.append(TadoAwayModeSwitch(coordinator, device, base_url))
+            if skills:
+                for skill_id, icon in SKILL_IDS:
+                    if skill_id in skills:
+                        entities.append(
+                            TadoSkillToggleSwitch(coordinator, device, base_url, skill_id, icon)
+                        )
+            break
+
+    zones = coordinator.data.get("zones", []) if coordinator.data else []
+    for zone in zones:
+        entities.append(TadoZoneLocalScheduleSwitch(coordinator, zone, base_url))
+
+    async_add_entities(entities)
+
+
+class TadoAwayModeSwitch(CoordinatorEntity, SwitchEntity):
+    """Switch to toggle local Away Mode across all zones."""
+
+    _attr_has_entity_name = True
+    _attr_icon = "mdi:home-export-outline"
+    _attr_translation_key = "away_mode"
+
+    def __init__(self, coordinator, device_data, base_url):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._base_url = base_url
+        self._attr_unique_id = f"tado_local_away_mode_{self._device_id}"
+        self._device_info_data = {
+            "identifiers": {(DOMAIN, "device", self._device_id)}
+        }
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def is_on(self) -> bool:
+        if not self.coordinator.data:
+            return False
+        away_mode = self.coordinator.data.get("away_mode")
+        if isinstance(away_mode, dict):
+            return bool(away_mode.get("is_away", False))
+        skills = self.coordinator.data.get("skills", {})
+        if isinstance(skills, dict):
+            away_skill = skills.get("away_mode", {})
+            if isinstance(away_skill, dict):
+                return bool(away_skill.get("config", {}).get("is_away", False))
+        return False
+
+    async def _set_away(self, is_away: bool) -> None:
+        url = f"{self._base_url}/api/skills/away"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={"is_away": is_away}) as response:
+                if response.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed to set Away Mode=%s: %s", is_away, await response.text())
+        except Exception as err:
+            _LOGGER.error("Error setting Away Mode: %s", err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_away(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_away(False)
+
+
+class TadoSkillToggleSwitch(CoordinatorEntity, SwitchEntity):
+    """Switch to enable/disable a global server skill."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator, device_data, base_url, skill_id: str, icon: str):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._base_url = base_url
+        self._skill_id = skill_id
+        self._attr_icon = icon
+        self._attr_translation_key = f"skill_{skill_id}"
+        self._attr_unique_id = f"tado_local_skill_{skill_id}_{self._device_id}"
+        self._device_info_data = {
+            "identifiers": {(DOMAIN, "device", self._device_id)}
+        }
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def is_on(self) -> bool:
+        skills = self.coordinator.data.get("skills", {}) if self.coordinator.data else {}
+        skill = skills.get(self._skill_id, {}) if isinstance(skills, dict) else {}
+        return bool(skill.get("enabled", False)) if isinstance(skill, dict) else False
+
+    async def _toggle_skill(self, enabled: bool) -> None:
+        url = f"{self._base_url}/api/skills/{self._skill_id}/toggle"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={"enabled": enabled}) as response:
+                if response.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed to toggle skill %s: %s", self._skill_id, await response.text())
+        except Exception as err:
+            _LOGGER.error("Error toggling skill %s: %s", self._skill_id, err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._toggle_skill(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._toggle_skill(False)
+
+
+class TadoZoneLocalScheduleSwitch(CoordinatorEntity, SwitchEntity):
+    """Switch to enable/disable the local schedule engine for a zone."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:calendar-check"
+    _attr_translation_key = "local_schedule"
+
+    def __init__(self, coordinator, zone_data, base_url):
+        super().__init__(coordinator)
+        self._zone_id = zone_data.get("zone_id") or zone_data.get("id")
+        self._zone_name = zone_data.get("name")
+        self._tado_zone_id = zone_data.get("tado_zone_id", "")
+        self._base_url = base_url
+        self._attr_unique_id = f"tado_local_schedule_switch_{self._zone_id}"
+
+    @property
+    def device_info(self):
+        return {
+            "configuration_url": f"https://app.tado.com/en/main/home/zoneV2/{self._tado_zone_id}/",
+            "identifiers": {(DOMAIN, "zone", self._zone_id)},
+            "name": self._zone_name,
+            "manufacturer": MANUFACTURER,
+            "model": format_model("zone_control"),
+        }
+
+    @property
+    def is_on(self) -> bool:
+        zones = self.coordinator.data.get("zones", []) if self.coordinator.data else []
+        for zone in zones:
+            zid = zone.get("zone_id") or zone.get("id")
+            if zid == self._zone_id:
+                return bool(zone.get("local_schedule_enabled", False))
+        return False
+
+    async def _set_schedule(self, enabled: bool) -> None:
+        url = f"{self._base_url}/zones/{self._zone_id}/schedule/toggle"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={"enabled": enabled}) as response:
+                if response.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed toggling local schedule for zone %s: %s", self._zone_id, await response.text())
+        except Exception as err:
+            _LOGGER.error("Error toggling local schedule for zone %s: %s", self._zone_id, err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_schedule(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_schedule(False)

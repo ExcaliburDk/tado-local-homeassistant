@@ -5,7 +5,7 @@ from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, UnitOfTemperature, EntityCategory
+from homeassistant.const import PERCENTAGE, UnitOfTemperature, UnitOfTime, EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -30,6 +30,11 @@ async def async_setup_entry(
         entities.append(TadoZoneHumidity(coordinator, zone))
         entities.append(TadoZoneCurrentTemp(coordinator, zone))
         entities.append(TadoZoneTargetTemp(coordinator, zone))
+        entities.append(TadoZoneDewPoint(coordinator, zone))
+        entities.append(TadoZoneMoldRisk(coordinator, zone))
+        entities.append(TadoZoneHeatingRate(coordinator, zone))
+        if (zone.get("zone_type") or "HEATING").upper() in ("HEATING", ""):
+            entities.append(TadoZoneValveInactivity(coordinator, zone))
 
     # 2. Sensori Dispositivo (Numero di Serie)
     devices_data = coordinator.data.get("devices", []) if coordinator.data else []
@@ -325,3 +330,139 @@ class TadoApiCallsUsed(CoordinatorEntity, SensorEntity):
             .get("rate_limit", {})
         )
         return rate_limit.get("usage_percent", 0.0)
+
+
+class TadoZoneDewPoint(TadoZoneBaseSensor):
+    """Dew point temperature sensor computed by server Air Comfort skill."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_icon = "mdi:thermometer-water"
+    _attr_translation_key = "dew_point"
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_dew_point_{self._zone_id}"
+
+    @property
+    def native_value(self):
+        comfort = self.coordinator.data.get("air_comfort", {}) if self.coordinator.data else {}
+        if not isinstance(comfort, dict):
+            return None
+        z_comfort = comfort.get(str(self._zone_id)) or comfort.get(self._zone_id) or {}
+        return z_comfort.get("dew_point")
+
+
+class TadoZoneMoldRisk(TadoZoneBaseSensor):
+    """Mold risk & ventilation recommendation sensor from Air Comfort skill."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:mushroom-outline"
+    _attr_translation_key = "mold_risk"
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_mold_risk_{self._zone_id}"
+
+    def _get_comfort(self):
+        comfort = self.coordinator.data.get("air_comfort", {}) if self.coordinator.data else {}
+        if not isinstance(comfort, dict):
+            return {}
+        return comfort.get(str(self._zone_id)) or comfort.get(self._zone_id) or {}
+
+    @property
+    def native_value(self):
+        return self._get_comfort().get("mold_risk_label")
+
+    @property
+    def extra_state_attributes(self):
+        c = self._get_comfort()
+        if not c:
+            return {}
+        return {
+            "mold_risk": c.get("mold_risk"),
+            "recommendation": c.get("recommendation"),
+            "recommendation_label": c.get("recommendation_label"),
+            "comfort_level": c.get("comfort_level"),
+        }
+
+
+class TadoZoneHeatingRate(TadoZoneBaseSensor):
+    """Learned Early Start heating speed (°C/hour) sensor."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = "°C/h"
+    _attr_icon = "mdi:speedometer"
+    _attr_translation_key = "heating_rate"
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_heating_rate_{self._zone_id}"
+
+    def _get_profile(self):
+        zones = self.coordinator.data.get("zones", []) if self.coordinator.data else []
+        for zone in zones:
+            zid = zone.get("zone_id") or zone.get("id")
+            if zid == self._zone_id:
+                tp = zone.get("thermal_profile")
+                return tp if isinstance(tp, dict) else {}
+        return {}
+
+    @property
+    def native_value(self):
+        return self._get_profile().get("heating_rate_c_per_hour")
+
+    @property
+    def extra_state_attributes(self):
+        tp = self._get_profile()
+        if not tp:
+            return {}
+        return {
+            "sample_count": tp.get("sample_count", 0),
+            "minutes_per_degree": tp.get("minutes_per_degree"),
+            "max_preheat_minutes": tp.get("max_preheat_minutes"),
+            "adaptive_enabled": tp.get("adaptive_enabled", True),
+        }
+
+
+class TadoZoneValveInactivity(TadoZoneBaseSensor):
+    """Days since last valve movement (heating or summer flush)."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTime.DAYS
+    _attr_icon = "mdi:calendar-clock"
+    _attr_translation_key = "valve_inactivity"
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_valve_inactivity_{self._zone_id}"
+
+    def _get_valve(self):
+        zones = self.coordinator.data.get("zones", []) if self.coordinator.data else []
+        for zone in zones:
+            zid = zone.get("zone_id") or zone.get("id")
+            if zid == self._zone_id:
+                ve = zone.get("valve_exercise")
+                return ve if isinstance(ve, dict) else {}
+        return {}
+
+    @property
+    def native_value(self):
+        return self._get_valve().get("days_inactive")
+
+    @property
+    def extra_state_attributes(self):
+        ve = self._get_valve()
+        if not ve:
+            return {}
+        return {
+            "exercise_count": ve.get("exercise_count", 0),
+            "last_active_heating_at": ve.get("last_active_heating_at"),
+            "last_exercised_at": ve.get("last_exercised_at"),
+            "needs_exercise": ve.get("needs_exercise", False),
+            "inactivity_threshold_days": ve.get("inactivity_threshold_days"),
+        }
