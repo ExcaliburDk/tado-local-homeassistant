@@ -3,7 +3,7 @@
 ![Tado Local](https://img.shields.io/badge/Tado-Local_Control-blue.svg)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Compatible-green.svg)
 ![IoT Class](https://img.shields.io/badge/IoT_Class-Local_Push-orange.svg)
-![Latest Version](https://img.shields.io/badge/Version-v1.2.0-brightgreen.svg)
+![Latest Version](https://img.shields.io/badge/Version-v1.2.1-brightgreen.svg)
 ![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)
 
 ## 🚀 Introduction
@@ -40,6 +40,11 @@ Unlike the standard Tado cloud integration, **this component does not rely on Ta
 ---
 
 ## 📋 Changelog
+
+### v1.2.1
+- 🔧 **Valve Opening Percentage Sensors (`0–100%`)**:
+  - Added **Valve Opening (Estimated)** (`%`) – real-time local estimate computed from active heating state, temperature deficit, and flush activity (`0%` closed → `100%` fully open).
+  - Added **Valve Opening (Cloud)** (`%`) – actual Tado `heatingPower.percentage` updated on every Cloud sync.
 
 ### v1.2.0
 - 🚿 **Valve Exercise (Summer Flush)**:

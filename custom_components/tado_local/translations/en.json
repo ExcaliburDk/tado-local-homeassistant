@@ -64,6 +64,12 @@
       "valve_inactivity": {
         "name": "Valve Inactivity"
       },
+      "valve_opening_estimated": {
+        "name": "Valve Opening (Estimated)"
+      },
+      "valve_opening_cloud": {
+        "name": "Valve Opening (Cloud)"
+      },
       "server_status": {
         "name": "Server status"
       },

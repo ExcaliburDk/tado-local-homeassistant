@@ -35,6 +35,8 @@ async def async_setup_entry(
         entities.append(TadoZoneHeatingRate(coordinator, zone))
         if (zone.get("zone_type") or "HEATING").upper() in ("HEATING", ""):
             entities.append(TadoZoneValveInactivity(coordinator, zone))
+            entities.append(TadoZoneValveOpeningEst(coordinator, zone))
+            entities.append(TadoZoneValveOpeningCloud(coordinator, zone))
 
     # 2. Sensori Dispositivo (Numero di Serie)
     devices_data = coordinator.data.get("devices", []) if coordinator.data else []
@@ -466,3 +468,46 @@ class TadoZoneValveInactivity(TadoZoneBaseSensor):
             "needs_exercise": ve.get("needs_exercise", False),
             "inactivity_threshold_days": ve.get("inactivity_threshold_days"),
         }
+
+
+class TadoZoneValveOpeningEst(TadoZoneBaseSensor):
+    """Local real-time estimated valve opening percentage (0% closed - 100% open)."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_icon = "mdi:pipe-valve"
+    _attr_translation_key = "valve_opening_estimated"
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_valve_opening_est_{self._zone_id}"
+
+    @property
+    def native_value(self):
+        return self._get_zone_state().get("estimated_valve_position")
+
+
+class TadoZoneValveOpeningCloud(TadoZoneBaseSensor):
+    """Exact valve opening percentage (heatingPower) synced periodically from Tado Cloud."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_icon = "mdi:valve"
+    _attr_translation_key = "valve_opening_cloud"
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_valve_opening_cloud_{self._zone_id}"
+
+    @property
+    def native_value(self):
+        return self._get_zone_state().get("cloud_valve_position")
+
+    @property
+    def extra_state_attributes(self):
+        st = self._get_zone_state()
+        updated = st.get("cloud_valve_updated_at")
+        return {"cloud_updated_at": updated} if updated else {}
