@@ -85,14 +85,17 @@ async def async_setup_services(
         await coordinator.async_request_refresh()
 
     async def handle_set_cloud_sync(call: ServiceCall) -> None:
-        """Service to configure Tado Cloud sync interval and reserve budget."""
+        """Service to configure Tado Cloud sync interval, reserve budget, and Night Economy."""
         payload = {}
-        for key in ("auto_sync_enabled", "sync_devices_on_dynamic", "clear_calls_reserve"):
+        for key in ("auto_sync_enabled", "sync_devices_on_dynamic", "clear_calls_reserve", "night_economy_enabled"):
             if key in call.data:
                 payload[key] = bool(call.data[key])
-        for key in ("dynamic_interval_minutes", "static_interval_hours", "calls_reserve"):
+        for key in ("dynamic_interval_minutes", "static_interval_hours", "calls_reserve", "night_interval_minutes"):
             if key in call.data and call.data[key] is not None:
                 payload[key] = int(call.data[key])
+        for key in ("night_start", "night_end"):
+            if key in call.data and call.data[key]:
+                payload[key] = str(call.data[key])
         url = f"{base_url}/api/cloud/sync"
         try:
             async with session.post(url, json=payload) as response:
@@ -100,6 +103,77 @@ async def async_setup_services(
                     _LOGGER.error("Error updating cloud sync settings: %s", await response.text())
         except Exception as err:
             _LOGGER.error("Connection error updating cloud sync settings: %s", err)
+        await coordinator.async_request_refresh()
+
+    async def handle_boost_zone(call: ServiceCall) -> None:
+        """Service to boost or apply timed / until-next-block override to one or all zones."""
+        zone_id = call.data.get("zone_id")
+        payload = {
+            "temperature": float(call.data.get("temperature", 25.0)),
+            "until_next_block": bool(call.data.get("until_next_block", False)),
+        }
+        if call.data.get("duration_minutes") is not None:
+            payload["duration_minutes"] = int(call.data["duration_minutes"])
+        url = f"{base_url}/zones/{int(zone_id)}/boost" if zone_id is not None else f"{base_url}/zones/boost"
+        try:
+            async with session.post(url, json=payload) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error boosting zone(s): %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error boosting zone(s): %s", err)
+        await coordinator.async_request_refresh()
+
+    async def handle_cancel_override(call: ServiceCall) -> None:
+        """Service to cancel active Boost / override for one or all zones."""
+        zone_id = call.data.get("zone_id")
+        url = (
+            f"{base_url}/zones/{int(zone_id)}/override/cancel"
+            if zone_id is not None
+            else f"{base_url}/zones/override/cancel"
+        )
+        try:
+            async with session.post(url) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error cancelling override: %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error cancelling override: %s", err)
+        await coordinator.async_request_refresh()
+
+    async def handle_set_zone_limits(call: ServiceCall) -> None:
+        """Service to set per-zone min/max temperature limits and hardware child lock."""
+        zone_id = int(call.data["zone_id"])
+        payload = {}
+        for k in ("min_temp", "max_temp"):
+            if k in call.data and call.data[k] is not None:
+                payload[k] = float(call.data[k])
+        for k in ("clear_min", "clear_max", "child_lock"):
+            if k in call.data:
+                payload[k] = bool(call.data[k])
+        url = f"{base_url}/zones/{zone_id}/limits"
+        try:
+            async with session.post(url, json=payload) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error setting limits for zone %s: %s", zone_id, await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error setting zone limits: %s", err)
+        await coordinator.async_request_refresh()
+
+    async def handle_set_holiday_mode(call: ServiceCall) -> None:
+        """Service to enable/disable Holiday Mode with optional return_at timestamp."""
+        payload = {"enabled": bool(call.data.get("enabled", False))}
+        if call.data.get("holiday_temp") is not None:
+            payload["holiday_temp"] = float(call.data["holiday_temp"])
+        if call.data.get("return_at"):
+            payload["return_at"] = str(call.data["return_at"])
+        if call.data.get("preheat_minutes") is not None:
+            payload["preheat_minutes"] = int(call.data["preheat_minutes"])
+        url = f"{base_url}/api/skills/holiday"
+        try:
+            async with session.post(url, json=payload) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error setting holiday mode: %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error setting holiday mode: %s", err)
         await coordinator.async_request_refresh()
 
     hass.services.async_register(
@@ -120,6 +194,18 @@ async def async_setup_services(
     hass.services.async_register(
         DOMAIN, "set_cloud_sync", handle_set_cloud_sync
     )
+    hass.services.async_register(
+        DOMAIN, "boost_zone", handle_boost_zone
+    )
+    hass.services.async_register(
+        DOMAIN, "cancel_override", handle_cancel_override
+    )
+    hass.services.async_register(
+        DOMAIN, "set_zone_limits", handle_set_zone_limits
+    )
+    hass.services.async_register(
+        DOMAIN, "set_holiday_mode", handle_set_holiday_mode
+    )
 
 
 async def async_unload_services(hass: HomeAssistant) -> None:
@@ -130,3 +216,7 @@ async def async_unload_services(hass: HomeAssistant) -> None:
     hass.services.async_remove(DOMAIN, "cancel_valve_exercise")
     hass.services.async_remove(DOMAIN, "set_away_mode")
     hass.services.async_remove(DOMAIN, "set_cloud_sync")
+    hass.services.async_remove(DOMAIN, "boost_zone")
+    hass.services.async_remove(DOMAIN, "cancel_override")
+    hass.services.async_remove(DOMAIN, "set_zone_limits")
+    hass.services.async_remove(DOMAIN, "set_holiday_mode")

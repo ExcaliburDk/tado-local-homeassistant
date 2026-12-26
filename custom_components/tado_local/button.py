@@ -27,6 +27,8 @@ async def async_setup_entry(
             entities.append(TadoCloudSyncButton(coordinator, device, base_url))
             entities.append(TadoValveExerciseAllButton(coordinator, device, base_url))
             entities.append(TadoValveExerciseCancelAllButton(coordinator, device, base_url))
+            entities.append(TadoBoostAllButton(coordinator, device, base_url))
+            entities.append(TadoCancelAllOverridesButton(coordinator, device, base_url))
         elif dev_type == "thermostat":
             entities.append(TadoIdentifyButton(coordinator, device, base_url))
 
@@ -35,7 +37,9 @@ async def async_setup_entry(
         ztype = (zone.get("zone_type") or "HEATING").upper()
         if ztype in ("HEATING", ""):
             entities.append(TadoZoneValveFlushButton(coordinator, zone, base_url))
+            entities.append(TadoZoneBoostButton(coordinator, zone, base_url))
         entities.append(TadoZoneResumeHeatingButton(coordinator, zone, base_url))
+        entities.append(TadoZoneCancelOverrideButton(coordinator, zone, base_url))
 
     async_add_entities(entities)
 
@@ -255,3 +259,90 @@ class TadoZoneResumeHeatingButton(CoordinatorEntity, ButtonEntity):
                     _LOGGER.warning("Failed resuming heating for zone %s: %s", self._zone_id, await response.text())
         except Exception as err:
             _LOGGER.error("Error resuming heating for zone %s: %s", self._zone_id, err)
+
+
+class _ActionButton(CoordinatorEntity, ButtonEntity):
+    """Shared helper base for simple HTTP POST action buttons."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator, identifiers, uid: str, base_url: str, path: str, payload: dict | None = None):
+        super().__init__(coordinator)
+        self._attr_unique_id = uid
+        self._device_info_data = {"identifiers": identifiers}
+        self._base_url = base_url
+        self._path = path
+        self._payload = payload
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    async def async_press(self) -> None:
+        url = f"{self._base_url}{self._path}"
+        session = async_get_clientsession(self.hass)
+        try:
+            kwargs = {"json": self._payload} if self._payload is not None else {}
+            async with session.post(url, **kwargs) as response:
+                if response.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.warning("Action %s failed: %s", self._path, await response.text())
+        except Exception as err:
+            _LOGGER.error("Error calling %s: %s", self._path, err)
+
+
+class TadoBoostAllButton(_ActionButton):
+    """Button to boost all heating zones (25°C for 30 minutes)."""
+
+    _attr_icon = "mdi:rocket-launch"
+    _attr_translation_key = "boost_all"
+
+    def __init__(self, coordinator, device_data, base_url):
+        did = device_data.get("device_id") or device_data.get("id")
+        super().__init__(
+            coordinator, {(DOMAIN, "device", did)}, f"tado_local_boost_all_{did}",
+            base_url, "/zones/boost", {"temperature": 25.0, "duration_minutes": 30},
+        )
+
+
+class TadoCancelAllOverridesButton(_ActionButton):
+    """Button to cancel all active Boost / timed overrides and resume local schedules."""
+
+    _attr_icon = "mdi:calendar-sync"
+    _attr_translation_key = "cancel_all_overrides"
+
+    def __init__(self, coordinator, device_data, base_url):
+        did = device_data.get("device_id") or device_data.get("id")
+        super().__init__(
+            coordinator, {(DOMAIN, "device", did)}, f"tado_local_cancel_all_overrides_{did}",
+            base_url, "/zones/override/cancel",
+        )
+
+
+class TadoZoneBoostButton(_ActionButton):
+    """Button to boost a single zone (25°C for 30 minutes)."""
+
+    _attr_icon = "mdi:rocket-launch-outline"
+    _attr_translation_key = "zone_boost"
+
+    def __init__(self, coordinator, zone_data, base_url):
+        zid = zone_data.get("zone_id") or zone_data.get("id")
+        super().__init__(
+            coordinator, {(DOMAIN, "zone", zid)}, f"tado_local_zone_boost_{zid}",
+            base_url, f"/zones/{zid}/boost", {"temperature": 25.0, "duration_minutes": 30},
+        )
+
+
+class TadoZoneCancelOverrideButton(_ActionButton):
+    """Button to cancel active Boost / override for a zone and resume schedule."""
+
+    _attr_icon = "mdi:calendar-refresh"
+    _attr_translation_key = "zone_cancel_override"
+
+    def __init__(self, coordinator, zone_data, base_url):
+        zid = zone_data.get("zone_id") or zone_data.get("id")
+        super().__init__(
+            coordinator, {(DOMAIN, "zone", zid)}, f"tado_local_zone_cancel_override_{zid}",
+            base_url, f"/zones/{zid}/override/cancel",
+        )

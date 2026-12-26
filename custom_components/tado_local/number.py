@@ -1,7 +1,7 @@
 import logging
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory, UnitOfTime
+from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -39,6 +39,8 @@ async def async_setup_entry(
     for zone in zones:
         if isinstance(zone.get("thermal_profile"), dict):
             entities.append(TadoZoneMaxPreheatNumber(coordinator, zone, base_url))
+        entities.append(TadoZoneLimitNumber(coordinator, zone, base_url, is_max=False))
+        entities.append(TadoZoneLimitNumber(coordinator, zone, base_url, is_max=True))
 
     async_add_entities(entities)
 
@@ -151,3 +153,62 @@ class TadoZoneMaxPreheatNumber(CoordinatorEntity, NumberEntity):
                     )
         except Exception as err:
             _LOGGER.error("Error setting max preheat for zone %s: %s", self._zone_id, err)
+
+
+class TadoZoneLimitNumber(CoordinatorEntity, NumberEntity):
+    """Number entity to configure local min or max temperature limits for a zone."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_native_min_value = 5.0
+    _attr_native_max_value = 30.0
+    _attr_native_step = 0.5
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, coordinator, zone_data, base_url, is_max: bool):
+        super().__init__(coordinator)
+        self._zone_id = zone_data.get("zone_id") or zone_data.get("id")
+        self._zone_name = zone_data.get("name")
+        self._tado_zone_id = zone_data.get("tado_zone_id", "")
+        self._base_url = base_url
+        self._is_max = is_max
+        key = "max_temp_limit" if is_max else "min_temp_limit"
+        self._attr_icon = "mdi:thermometer-chevron-up" if is_max else "mdi:thermometer-chevron-down"
+        self._attr_translation_key = key
+        self._attr_unique_id = f"tado_local_{key}_{self._zone_id}"
+
+    @property
+    def device_info(self):
+        return {
+            "configuration_url": f"https://app.tado.com/en/main/home/zoneV2/{self._tado_zone_id}/",
+            "identifiers": {(DOMAIN, "zone", self._zone_id)},
+            "name": self._zone_name,
+            "manufacturer": MANUFACTURER,
+            "model": format_model("zone_control"),
+        }
+
+    @property
+    def native_value(self) -> float | None:
+        zones = self.coordinator.data.get("zones", []) if self.coordinator.data else []
+        field = "max_temp" if self._is_max else "min_temp"
+        for zone in zones:
+            zid = zone.get("zone_id") or zone.get("id")
+            if zid == self._zone_id:
+                lim = zone.get("limits")
+                if isinstance(lim, dict) and lim.get(field) is not None:
+                    return lim.get(field)
+        return 30.0 if self._is_max else 5.0
+
+    async def async_set_native_value(self, value: float) -> None:
+        url = f"{self._base_url}/zones/{self._zone_id}/limits"
+        field = "max_temp" if self._is_max else "min_temp"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={field: float(value)}) as response:
+                if response.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed setting %s for zone %s: %s", field, self._zone_id, await response.text())
+        except Exception as err:
+            _LOGGER.error("Error setting %s for zone %s: %s", field, self._zone_id, err)

@@ -41,9 +41,11 @@ async def async_setup_entry(
     for device in devices:
         if device.get("device_type") == MASTER_DEVICE:
             entities.append(TadoAwayModeSwitch(coordinator, device, base_url))
+            entities.append(TadoHolidayModeSwitch(coordinator, device, base_url))
             if cloud_sync or status_sync:
                 entities.append(TadoCloudAutoSyncSwitch(coordinator, device, base_url))
                 entities.append(TadoCloudSyncDevicesSwitch(coordinator, device, base_url))
+                entities.append(TadoCloudNightEconomySwitch(coordinator, device, base_url))
             if skills:
                 for skill_id, icon in SKILL_IDS:
                     if skill_id in skills:
@@ -55,6 +57,7 @@ async def async_setup_entry(
     zones = coordinator.data.get("zones", []) if coordinator.data else []
     for zone in zones:
         entities.append(TadoZoneLocalScheduleSwitch(coordinator, zone, base_url))
+        entities.append(TadoZoneChildLockSwitch(coordinator, zone, base_url))
 
     async_add_entities(entities)
 
@@ -315,3 +318,159 @@ class TadoCloudSyncDevicesSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs) -> None:
         await self._set_sync_devices(False)
+
+
+class TadoHolidayModeSwitch(CoordinatorEntity, SwitchEntity):
+    """Switch to toggle local Holiday Mode across all zones."""
+
+    _attr_has_entity_name = True
+    _attr_icon = "mdi:airplane"
+    _attr_translation_key = "holiday_mode"
+
+    def __init__(self, coordinator, device_data, base_url):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._base_url = base_url
+        self._attr_unique_id = f"tado_local_holiday_mode_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def is_on(self) -> bool:
+        hm = self.coordinator.data.get("holiday_mode") if self.coordinator.data else None
+        return bool(isinstance(hm, dict) and hm.get("enabled", False))
+
+    @property
+    def extra_state_attributes(self):
+        hm = self.coordinator.data.get("holiday_mode") if self.coordinator.data else None
+        return hm if isinstance(hm, dict) else {}
+
+    async def _set_holiday(self, enabled: bool) -> None:
+        url = f"{self._base_url}/api/skills/holiday"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={"enabled": enabled, "clear_return_at": not enabled}) as response:
+                if response.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed setting Holiday Mode=%s: %s", enabled, await response.text())
+        except Exception as err:
+            _LOGGER.error("Error setting Holiday Mode: %s", err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_holiday(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_holiday(False)
+
+
+class TadoCloudNightEconomySwitch(CoordinatorEntity, SwitchEntity):
+    """Switch to enable/disable the Night Economy Window for Cloud Sync."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:weather-night"
+    _attr_translation_key = "cloud_night_economy"
+
+    def __init__(self, coordinator, device_data, base_url):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._base_url = base_url
+        self._attr_unique_id = f"tado_local_cloud_night_economy_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def is_on(self) -> bool:
+        cs = self.coordinator.data.get("cloud_sync", {}) if self.coordinator.data else {}
+        settings = cs.get("settings", {}) if isinstance(cs, dict) else {}
+        return bool(settings.get("night_economy_enabled", False))
+
+    @property
+    def extra_state_attributes(self):
+        cs = self.coordinator.data.get("cloud_sync", {}) if self.coordinator.data else {}
+        settings = cs.get("settings", {}) if isinstance(cs, dict) else {}
+        return {
+            "night_start": settings.get("night_start", "23:00"),
+            "night_end": settings.get("night_end", "06:00"),
+            "night_interval_minutes": settings.get("night_interval_minutes", 0),
+        }
+
+    async def _set_night(self, enabled: bool) -> None:
+        url = f"{self._base_url}/api/cloud/sync"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={"night_economy_enabled": enabled}) as response:
+                if response.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed toggling Night Economy=%s: %s", enabled, await response.text())
+        except Exception as err:
+            _LOGGER.error("Error toggling Night Economy: %s", err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_night(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_night(False)
+
+
+class TadoZoneChildLockSwitch(CoordinatorEntity, SwitchEntity):
+    """Switch to enable/disable hardware Child Lock on thermostats in a zone."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:lock-outline"
+    _attr_translation_key = "child_lock"
+
+    def __init__(self, coordinator, zone_data, base_url):
+        super().__init__(coordinator)
+        self._zone_id = zone_data.get("zone_id") or zone_data.get("id")
+        self._zone_name = zone_data.get("name")
+        self._tado_zone_id = zone_data.get("tado_zone_id", "")
+        self._base_url = base_url
+        self._attr_unique_id = f"tado_local_child_lock_{self._zone_id}"
+
+    @property
+    def device_info(self):
+        return {
+            "configuration_url": f"https://app.tado.com/en/main/home/zoneV2/{self._tado_zone_id}/",
+            "identifiers": {(DOMAIN, "zone", self._zone_id)},
+            "name": self._zone_name,
+            "manufacturer": MANUFACTURER,
+            "model": format_model("zone_control"),
+        }
+
+    @property
+    def is_on(self) -> bool:
+        zones = self.coordinator.data.get("zones", []) if self.coordinator.data else []
+        for zone in zones:
+            zid = zone.get("zone_id") or zone.get("id")
+            if zid == self._zone_id:
+                lim = zone.get("limits")
+                return bool(isinstance(lim, dict) and lim.get("child_lock", False))
+        return False
+
+    async def _set_lock(self, enabled: bool) -> None:
+        url = f"{self._base_url}/zones/{self._zone_id}/limits"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={"child_lock": enabled}) as response:
+                if response.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed setting child lock for zone %s: %s", self._zone_id, await response.text())
+        except Exception as err:
+            _LOGGER.error("Error setting child lock for zone %s: %s", self._zone_id, err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_lock(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_lock(False)

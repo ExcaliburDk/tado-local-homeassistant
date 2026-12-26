@@ -102,3 +102,151 @@ set_cloud_sync:
           min: 0
           max: 50000
           mode: box
+    night_economy_enabled:
+      required: false
+      description: "Enable Night Economy window to pause or slow overnight Cloud polling."
+      selector:
+        boolean:
+    night_start:
+      required: false
+      description: "Night Economy start time (HH:MM)."
+      example: "23:00"
+      selector:
+        text:
+    night_end:
+      required: false
+      description: "Night Economy end time (HH:MM)."
+      example: "06:00"
+      selector:
+        text:
+    night_interval_minutes:
+      required: false
+      description: "Night interval in minutes (0 = pause completely overnight)."
+      selector:
+        number:
+          min: 0
+          max: 1440
+          mode: box
+
+boost_zone:
+  description: "Boost heating or set a timed / until-next-block override for one or all heating zones."
+  fields:
+    zone_id:
+      required: false
+      description: "Optional zone ID. Leave empty to boost all heating zones."
+      selector:
+        number:
+          min: 1
+          mode: box
+    temperature:
+      required: false
+      description: "Target temperature in °C (default 25.0)."
+      example: 25.0
+      selector:
+        number:
+          min: 5
+          max: 30
+          step: 0.5
+          unit_of_measurement: "°C"
+    duration_minutes:
+      required: false
+      description: "Boost duration in minutes (default 30)."
+      example: 30
+      selector:
+        number:
+          min: 1
+          max: 1440
+          unit_of_measurement: "min"
+    until_next_block:
+      required: false
+      description: "Hold until the next local schedule block transition."
+      selector:
+        boolean:
+
+cancel_override:
+  description: "Cancel active Boost / timed override and resume local schedules."
+  fields:
+    zone_id:
+      required: false
+      description: "Optional zone ID. Leave empty to cancel all active overrides."
+      selector:
+        number:
+          min: 1
+          mode: box
+
+set_zone_limits:
+  description: "Configure per-zone minimum/maximum temperature limits and hardware child lock."
+  fields:
+    zone_id:
+      required: true
+      description: "Zone ID to configure."
+      selector:
+        number:
+          min: 1
+          mode: box
+    min_temp:
+      required: false
+      description: "Minimum allowed target temperature (5-30°C)."
+      selector:
+        number:
+          min: 5
+          max: 30
+          step: 0.5
+          unit_of_measurement: "°C"
+    max_temp:
+      required: false
+      description: "Maximum allowed target temperature (5-30°C)."
+      selector:
+        number:
+          min: 5
+          max: 30
+          step: 0.5
+          unit_of_measurement: "°C"
+    child_lock:
+      required: false
+      description: "Enable hardware Child Lock via Tado Cloud API."
+      selector:
+        boolean:
+    clear_min:
+      required: false
+      description: "Clear minimum temperature limit."
+      selector:
+        boolean:
+    clear_max:
+      required: false
+      description: "Clear maximum temperature limit."
+      selector:
+        boolean:
+
+set_holiday_mode:
+  description: "Enable or disable Holiday Mode with optional scheduled auto-return."
+  fields:
+    enabled:
+      required: true
+      description: "True to activate Holiday Mode, False to end and resume schedules."
+      selector:
+        boolean:
+    holiday_temp:
+      required: false
+      description: "Vacation frost-protection target temperature (5-25°C)."
+      example: 15.0
+      selector:
+        number:
+          min: 5
+          max: 25
+          step: 0.5
+          unit_of_measurement: "°C"
+    return_at:
+      required: false
+      description: "ISO return date/time (e.g. 2026-12-30T16:00) for auto-resume."
+      example: "2026-12-30T16:00"
+      selector:
+        text:
+    preheat_minutes:
+      required: false
+      description: "Minutes before return_at to resume normal schedules."
+      selector:
+        number:
+          min: 0
+          max: 360
+          unit_of_measurement: "min"

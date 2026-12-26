@@ -35,10 +35,13 @@ async def async_setup_entry(
         entities.append(TadoZoneHeatingRate(coordinator, zone))
         entities.append(TadoZoneControlSource(coordinator, zone))
         entities.append(TadoZoneLocalScheduleBlocks(coordinator, zone))
+        entities.append(TadoZoneManualOverride(coordinator, zone))
         if (zone.get("zone_type") or "HEATING").upper() in ("HEATING", ""):
             entities.append(TadoZoneValveInactivity(coordinator, zone))
             entities.append(TadoZoneValveOpeningEst(coordinator, zone))
             entities.append(TadoZoneValveOpeningCloud(coordinator, zone))
+            entities.append(TadoZoneHeatingToday(coordinator, zone))
+            entities.append(TadoZoneHeatingWeek(coordinator, zone))
 
     # 2. Sensori Dispositivo (Numero di Serie)
     devices_data = coordinator.data.get("devices", []) if coordinator.data else []
@@ -78,13 +81,17 @@ class TadoZoneBaseSensor(CoordinatorEntity, SensorEntity):
             "model": format_model("zone_control"),
         }
 
-    def _get_zone_state(self):
+    def _get_zone(self):
         zones = self.coordinator.data.get("zones", []) if self.coordinator.data else []
         for zone in zones:
             zid = zone.get("zone_id") or zone.get("id")
             if zid == self._zone_id:
-                return zone.get("state", zone)
+                return zone
         return {}
+
+    def _get_zone_state(self):
+        zone = self._get_zone()
+        return zone.get("state", zone) if zone else {}
 
 
 class TadoZoneHumidity(TadoZoneBaseSensor):
@@ -637,6 +644,8 @@ class TadoCloudSafeMaxSyncs(CoordinatorEntity, SensorEntity):
             "cloud_zones_count": eq.get("cloud_zones_count"),
             "local_zones_count": eq.get("local_zones_count"),
             "device_count": eq.get("device_count"),
+            "night_economy_active_now": calc.get("night_economy_active_now"),
+            "night_hours": calc.get("night_hours"),
         }
 
 
@@ -665,3 +674,89 @@ class TadoCloudPlannedCalls(CoordinatorEntity, SensorEntity):
         cs = self.coordinator.data.get("cloud_sync", {}) if self.coordinator.data else {}
         calc = cs.get("calculation", {}) if isinstance(cs, dict) else {}
         return calc.get("configured_total_calls_per_day")
+
+
+class TadoZoneHeatingToday(TadoZoneBaseSensor):
+    """Active heating duration accumulated today for the zone."""
+
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_icon = "mdi:fire-circle"
+    _attr_translation_key = "heating_today"
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_heating_today_{self._zone_id}"
+
+    @property
+    def native_value(self):
+        stats = self._get_zone().get("heating_stats")
+        return stats.get("today_minutes", 0) if isinstance(stats, dict) else 0
+
+    @property
+    def extra_state_attributes(self):
+        stats = self._get_zone().get("heating_stats")
+        if not isinstance(stats, dict):
+            return {}
+        return {
+            "last_24h_minutes": stats.get("last_24h_minutes", 0),
+            "week_minutes": stats.get("week_minutes", 0),
+        }
+
+
+class TadoZoneHeatingWeek(TadoZoneBaseSensor):
+    """Total heating duration over the last 7 days for the zone."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_icon = "mdi:calendar-week"
+    _attr_translation_key = "heating_week"
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_heating_week_{self._zone_id}"
+
+    @property
+    def native_value(self):
+        stats = self._get_zone().get("heating_stats")
+        return stats.get("week_minutes", 0) if isinstance(stats, dict) else 0
+
+
+class TadoZoneManualOverride(TadoZoneBaseSensor):
+    """Shows active Boost / timed / until-next-block override status for the zone."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:rocket-launch-outline"
+    _attr_translation_key = "manual_override"
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_manual_override_{self._zone_id}"
+
+    @property
+    def native_value(self):
+        ov = self._get_zone().get("manual_override")
+        if not isinstance(ov, dict) or not ov.get("active"):
+            return "None"
+        ov_type = ov.get("override_type", "override")
+        temp = ov.get("target_temperature")
+        temp_s = f" ({temp:.1f}°C)" if temp is not None else ""
+        labels = {
+            "boost": "Boost",
+            "until_next_block": "Until Next Block",
+            "timed": "Timed Override",
+            "manual": "Manual Hold",
+        }
+        return f"{labels.get(ov_type, ov_type.title())}{temp_s}"
+
+    @property
+    def extra_state_attributes(self):
+        ov = self._get_zone().get("manual_override")
+        if not isinstance(ov, dict):
+            return {"active": False}
+        return ov

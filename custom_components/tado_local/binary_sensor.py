@@ -32,6 +32,9 @@ async def async_setup_entry(
     for zone in zones:
         entities.append(TadoZoneHeating(coordinator, zone))
         entities.append(TadoZoneOpenWindow(coordinator, zone))
+        entities.append(TadoZoneOffline(coordinator, zone))
+        entities.append(TadoZoneMoldWarning(coordinator, zone))
+        entities.append(TadoZoneOverrideActive(coordinator, zone))
         ztype = zone.get("zone_type", "HEATING")
         if ztype == "AIR_CONDITIONING":
             entities.append(TadoZoneCooling(coordinator, zone))
@@ -324,3 +327,82 @@ class TadoCloudAuthtenticated(CoordinatorEntity, BinarySensorEntity):
         if not api:
             return False
         return api.get("authenticated", False)
+
+
+class _BaseZoneBinarySensor(CoordinatorEntity, BinarySensorEntity):
+    """Shared base for zone-level binary sensors."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator)
+        self._zone_id = zone_data.get("zone_id") or zone_data.get("id")
+        self._zone_name = zone_data.get("name")
+        self._tado_zone_id = zone_data.get("tado_zone_id", "")
+
+    @property
+    def device_info(self):
+        return {
+            "configuration_url": f"https://app.tado.com/en/main/home/zoneV2/{self._tado_zone_id}/",
+            "identifiers": {(DOMAIN, "zone", self._zone_id)},
+            "name": self._zone_name,
+            "manufacturer": MANUFACTURER,
+            "model": format_model("zone_control"),
+        }
+
+    def _get_zone(self):
+        zones = self.coordinator.data.get("zones", []) if self.coordinator.data else []
+        for zone in zones:
+            zid = zone.get("zone_id") or zone.get("id")
+            if zid == self._zone_id:
+                return zone
+        return {}
+
+
+class TadoZoneOffline(_BaseZoneBinarySensor):
+    """Indicates whether the zone thermostat is temporarily offline (auto-recovery pending)."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "zone_offline"
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_zone_offline_{self._zone_id}"
+
+    @property
+    def is_on(self):
+        return bool(self._get_zone().get("offline", False))
+
+
+class TadoZoneMoldWarning(_BaseZoneBinarySensor):
+    """Indicates high mold risk based on humidity and dew point."""
+
+    _attr_device_class = BinarySensorDeviceClass.MOISTURE
+    _attr_translation_key = "mold_warning"
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_mold_warning_{self._zone_id}"
+
+    @property
+    def is_on(self):
+        ac = self._get_zone().get("air_comfort")
+        return bool(isinstance(ac, dict) and ac.get("mold_risk") == "high")
+
+
+class TadoZoneOverrideActive(_BaseZoneBinarySensor):
+    """Indicates whether a timed Boost / Override is currently active for the zone."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:rocket-launch"
+    _attr_translation_key = "override_active"
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_override_active_{self._zone_id}"
+
+    @property
+    def is_on(self):
+        ov = self._get_zone().get("manual_override")
+        return bool(isinstance(ov, dict) and ov.get("active", False))

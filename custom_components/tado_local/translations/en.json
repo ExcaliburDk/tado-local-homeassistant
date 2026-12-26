@@ -82,6 +82,15 @@
       "cloud_planned_calls": {
         "name": "Cloud Planned Calls/Day"
       },
+      "heating_today": {
+        "name": "Heating Today"
+      },
+      "heating_week": {
+        "name": "Heating (7 Days)"
+      },
+      "manual_override": {
+        "name": "Active Override"
+      },
       "server_status": {
         "name": "Server status"
       },
@@ -120,6 +129,15 @@
       "valve_exercising": {
         "name": "Valve Exercise Active"
       },
+      "zone_offline": {
+        "name": "Thermostat Offline"
+      },
+      "mold_warning": {
+        "name": "Mold Risk Warning"
+      },
+      "override_active": {
+        "name": "Boost / Override Active"
+      },
       "battery_low": {
         "name": "Battery"
       }
@@ -128,14 +146,23 @@
       "away_mode": {
         "name": "Away Mode"
       },
+      "holiday_mode": {
+        "name": "Holiday Mode"
+      },
       "local_schedule": {
         "name": "Local Schedule"
+      },
+      "child_lock": {
+        "name": "Child Lock"
       },
       "cloud_auto_sync": {
         "name": "Cloud Auto Sync"
       },
       "cloud_sync_devices": {
         "name": "Cloud Sync Device List"
+      },
+      "cloud_night_economy": {
+        "name": "Cloud Night Economy Window"
       },
       "skill_open_window": {
         "name": "Skill: Open Window Auto-Assist"
@@ -159,6 +186,12 @@
       },
       "max_preheat_minutes": {
         "name": "Max Preheat Lead Time"
+      },
+      "min_temp_limit": {
+        "name": "Min Temperature Limit"
+      },
+      "max_temp_limit": {
+        "name": "Max Temperature Limit"
       }
     },
     "text": {
@@ -187,6 +220,18 @@
       },
       "zone_resume_heating": {
         "name": "Resume Heating (Cancel Window)"
+      },
+      "boost_all": {
+        "name": "Boost All Rooms (30m)"
+      },
+      "cancel_all_overrides": {
+        "name": "Resume All Schedules"
+      },
+      "zone_boost": {
+        "name": "Boost Room (30m)"
+      },
+      "zone_cancel_override": {
+        "name": "Resume Schedule (Cancel Override)"
       }
     }
   },
@@ -268,8 +313,37 @@
         "calls_reserve": {
           "name": "Daily Call Reserve",
           "description": "Custom daily API call reserve for Tado App and manual actions."
+        },
+        "night_economy_enabled": {
+          "name": "Night Economy Window",
+          "description": "Pause or slow overnight Cloud polling."
+        },
+        "night_start": {
+          "name": "Night Start (HH:MM)"
+        },
+        "night_end": {
+          "name": "Night End (HH:MM)"
+        },
+        "night_interval_minutes": {
+          "name": "Night Polling Interval (min)"
         }
       }
+    },
+    "boost_zone": {
+      "name": "Boost or Timed Override",
+      "description": "Boost heating or set a timed / until-next-block override."
+    },
+    "cancel_override": {
+      "name": "Cancel Boost / Override",
+      "description": "Cancel active override and resume local schedules."
+    },
+    "set_zone_limits": {
+      "name": "Set Temperature Limits & Child Lock",
+      "description": "Configure per-zone min/max temperature limits and hardware child lock."
+    },
+    "set_holiday_mode": {
+      "name": "Set Holiday Mode",
+      "description": "Enable or disable Holiday Mode with optional scheduled return time."
     }
   }
 }
