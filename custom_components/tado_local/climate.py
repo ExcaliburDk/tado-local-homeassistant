@@ -96,16 +96,20 @@ class TadoLocalClimate(CoordinatorEntity, ClimateEntity):
         }
 
     @property
-    def _zone_data(self) -> dict:
+    def _zone_obj(self) -> dict:
         raw_data = self.coordinator.data
         if not raw_data:
             return {}
-        zones_list = raw_data.get("zones", [])
-        for zone in zones_list:
+        for zone in raw_data.get("zones", []):
             zid = zone.get("zone_id") or zone.get("id")
             if zid == self._zone_id:
-                return zone.get("state", zone)
+                return zone
         return {}
+
+    @property
+    def _zone_data(self) -> dict:
+        zone = self._zone_obj
+        return zone.get("state", zone) if zone else {}
 
     @property
     def current_temperature(self):
@@ -151,13 +155,26 @@ class TadoLocalClimate(CoordinatorEntity, ClimateEntity):
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         if hvac_mode == HVACMode.AUTO:
             self._attr_preset_mode = PRESET_NONE
-            # Issue #1 Fix: Use persistent heating_enabled=true to resume Tado Smart Schedule
+            zone_obj = self._zone_obj
+            session = async_get_clientsession(self.hass)
+            if zone_obj.get("local_schedule_enabled"):
+                url = f"{self._base_url}/zones/{self._zone_id}/schedule/toggle"
+                try:
+                    async with session.post(url, json={"enabled": True}) as response:
+                        if response.status != 200:
+                            _LOGGER.error("Error resuming local schedule: %s", await response.text())
+                        else:
+                            await self.coordinator.async_request_refresh()
+                except Exception as err:
+                    _LOGGER.error("Connection error resuming local schedule: %s", err)
+                return
+
+            # Use persistent heating_enabled=true to resume Tado Smart Schedule
             url = f"{self._base_url}/zones/{self._zone_id}/set"
             params = {
                 "persistant": "true",
                 "heating_enabled": "true",
             }
-            session = async_get_clientsession(self.hass)
             try:
                 async with session.post(url, params=params) as response:
                     if response.status != 200:
@@ -229,6 +246,15 @@ class TadoLocalClimate(CoordinatorEntity, ClimateEntity):
             attrs["devices"] = [
                 d.get("serial_number") for d in zone_devices if d.get("serial_number")
             ]
+        zone_obj = self._zone_obj
+        if zone_obj:
+            is_local = bool(zone_obj.get("local_schedule_enabled", False))
+            attrs["control_source"] = zone_obj.get("control_source") or (
+                "local" if is_local else "tado_cloud"
+            )
+            attrs["local_schedule_enabled"] = is_local
+            if "local_schedule_blocks" in zone_obj:
+                attrs["local_schedule_blocks"] = zone_obj.get("local_schedule_blocks")
         return attrs
 
     async def async_set_temperature(self, **kwargs) -> None:

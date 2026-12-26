@@ -93,9 +93,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     else None
                 )
 
-                # Optional Skills API endpoints (graceful fallback on older server builds)
+                # Optional Skills & Cloud Sync API endpoints (graceful fallback on older server builds)
                 skills_data = {}
                 air_comfort = {}
+                cloud_sync = {}
                 try:
                     async with session.get(f"{base_url}/api/skills") as resp_skills:
                         if resp_skills.status == 200:
@@ -114,6 +115,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 except Exception:
                     pass
 
+                try:
+                    async with session.get(f"{base_url}/api/cloud/sync") as resp_cloud_sync:
+                        if resp_cloud_sync.status == 200:
+                            cs_json = await resp_cloud_sync.json()
+                            if isinstance(cs_json, dict):
+                                cloud_sync = cs_json
+                except Exception:
+                    pass
+
                 return {
                     "zones": zones_list,
                     "devices": devices_list,
@@ -121,6 +131,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "skills": skills_data,
                     "air_comfort": air_comfort,
                     "away_mode": away_mode,
+                    "cloud_sync": cloud_sync,
                 }
 
         except Exception as err:
@@ -204,6 +215,7 @@ def handle_event(coordinator: DataUpdateCoordinator, event: dict) -> None:
     skills_data = current_data.get("skills", {})
     air_comfort = current_data.get("air_comfort", {})
     away_mode = current_data.get("away_mode", None)
+    cloud_sync = current_data.get("cloud_sync", {})
     updated = False
 
     if event_type == "zone":
@@ -279,6 +291,7 @@ def handle_event(coordinator: DataUpdateCoordinator, event: dict) -> None:
                 "skills": skills_data,
                 "air_comfort": air_comfort,
                 "away_mode": away_mode,
+                "cloud_sync": cloud_sync,
             }
         )
 

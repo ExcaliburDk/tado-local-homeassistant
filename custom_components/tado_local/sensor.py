@@ -33,6 +33,8 @@ async def async_setup_entry(
         entities.append(TadoZoneDewPoint(coordinator, zone))
         entities.append(TadoZoneMoldRisk(coordinator, zone))
         entities.append(TadoZoneHeatingRate(coordinator, zone))
+        entities.append(TadoZoneControlSource(coordinator, zone))
+        entities.append(TadoZoneLocalScheduleBlocks(coordinator, zone))
         if (zone.get("zone_type") or "HEATING").upper() in ("HEATING", ""):
             entities.append(TadoZoneValveInactivity(coordinator, zone))
             entities.append(TadoZoneValveOpeningEst(coordinator, zone))
@@ -40,6 +42,7 @@ async def async_setup_entry(
 
     # 2. Sensori Dispositivo (Numero di Serie)
     devices_data = coordinator.data.get("devices", []) if coordinator.data else []
+    cloud_sync = coordinator.data.get("cloud_sync", {}) if coordinator.data else {}
     for device in devices_data:
         entities.append(TadoDeviceSerial(coordinator, device))
         dev_type = device.get("device_type", "Device")
@@ -49,6 +52,9 @@ async def async_setup_entry(
             entities.append(TadoApiDayLimit(coordinator, device))
             entities.append(TadoApiCallsLeft(coordinator, device))
             entities.append(TadoApiCallsUsed(coordinator, device))
+            if cloud_sync:
+                entities.append(TadoCloudSafeMaxSyncs(coordinator, device))
+                entities.append(TadoCloudPlannedCalls(coordinator, device))
 
     async_add_entities(entities)
 
@@ -232,6 +238,18 @@ class TadoDeviceServerVersion(CoordinatorEntity, SensorEntity):
         if not status:
             return "unknown"
         return status.get("version", "unknown")
+
+    @property
+    def extra_state_attributes(self):
+        status = self.coordinator.data.get("status", None) if self.coordinator.data else None
+        if not isinstance(status, dict):
+            return {}
+        attrs = {}
+        if status.get("timezone"):
+            attrs["timezone"] = status.get("timezone")
+        if status.get("server_time"):
+            attrs["server_time"] = status.get("server_time")
+        return attrs
 
 
 class TadoApiDayLimit(CoordinatorEntity, SensorEntity):
@@ -511,3 +529,139 @@ class TadoZoneValveOpeningCloud(TadoZoneBaseSensor):
         st = self._get_zone_state()
         updated = st.get("cloud_valve_updated_at")
         return {"cloud_updated_at": updated} if updated else {}
+
+
+class TadoZoneControlSource(TadoZoneBaseSensor):
+    """Indicates whether a room is controlled by Local Server or official Tado Server."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:server-network"
+    _attr_translation_key = "control_source"
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_control_source_{self._zone_id}"
+
+    def _get_zone(self):
+        zones = self.coordinator.data.get("zones", []) if self.coordinator.data else []
+        for zone in zones:
+            zid = zone.get("zone_id") or zone.get("id")
+            if zid == self._zone_id:
+                return zone
+        return {}
+
+    @property
+    def native_value(self):
+        zone = self._get_zone()
+        if not zone:
+            return None
+        is_local = zone.get("control_source") == "local" or bool(zone.get("local_schedule_enabled", False))
+        return "Local Server" if is_local else "Tado Server"
+
+    @property
+    def extra_state_attributes(self):
+        zone = self._get_zone()
+        if not zone:
+            return {}
+        is_local = bool(zone.get("local_schedule_enabled", False))
+        return {
+            "control_source": zone.get("control_source") or ("local" if is_local else "tado_cloud"),
+            "local_schedule_enabled": is_local,
+            "local_schedule_blocks": zone.get("local_schedule_blocks", 0),
+        }
+
+
+class TadoZoneLocalScheduleBlocks(TadoZoneBaseSensor):
+    """Count of local schedule blocks configured for the zone."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:calendar-text"
+    _attr_translation_key = "local_schedule_blocks"
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_schedule_blocks_{self._zone_id}"
+
+    @property
+    def native_value(self):
+        zones = self.coordinator.data.get("zones", []) if self.coordinator.data else []
+        for zone in zones:
+            zid = zone.get("zone_id") or zone.get("id")
+            if zid == self._zone_id:
+                return zone.get("local_schedule_blocks", 0)
+        return None
+
+
+class TadoCloudSafeMaxSyncs(CoordinatorEntity, SensorEntity):
+    """Safe maximum Tado Cloud syncs per day computed from API quota and connected equipment."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:cloud-check-outline"
+    _attr_translation_key = "cloud_max_syncs_safe"
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator, device_data):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._attr_unique_id = f"tado_local_cloud_max_syncs_safe_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def native_value(self):
+        cs = self.coordinator.data.get("cloud_sync", {}) if self.coordinator.data else {}
+        calc = cs.get("calculation", {}) if isinstance(cs, dict) else {}
+        return calc.get("max_syncs_per_day_safe")
+
+    @property
+    def extra_state_attributes(self):
+        cs = self.coordinator.data.get("cloud_sync", {}) if self.coordinator.data else {}
+        if not isinstance(cs, dict):
+            return {}
+        calc = cs.get("calculation", {})
+        eq = cs.get("equipment", {})
+        return {
+            "max_syncs_per_day_raw": calc.get("max_syncs_per_day_raw"),
+            "min_interval_minutes_safe": calc.get("min_interval_minutes_safe"),
+            "min_interval_minutes_raw": calc.get("min_interval_minutes_raw"),
+            "effective_reserve_calls": calc.get("effective_reserve_calls"),
+            "reserve_breakdown": calc.get("reserve_breakdown"),
+            "budget_status": calc.get("status"),
+            "cloud_zones_count": eq.get("cloud_zones_count"),
+            "local_zones_count": eq.get("local_zones_count"),
+            "device_count": eq.get("device_count"),
+        }
+
+
+class TadoCloudPlannedCalls(CoordinatorEntity, SensorEntity):
+    """Projected Tado Cloud API calls per day at the configured sync interval."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:cloud-refresh-outline"
+    _attr_translation_key = "cloud_planned_calls"
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, coordinator, device_data):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._attr_unique_id = f"tado_local_cloud_planned_calls_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def native_value(self):
+        cs = self.coordinator.data.get("cloud_sync", {}) if self.coordinator.data else {}
+        calc = cs.get("calculation", {}) if isinstance(cs, dict) else {}
+        return calc.get("configured_total_calls_per_day")

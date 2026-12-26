@@ -70,6 +70,18 @@
       "valve_opening_cloud": {
         "name": "Valve Opening (Cloud)"
       },
+      "control_source": {
+        "name": "Control Source"
+      },
+      "local_schedule_blocks": {
+        "name": "Local Schedule Blocks"
+      },
+      "cloud_max_syncs_safe": {
+        "name": "Cloud Safe Max Syncs/Day"
+      },
+      "cloud_planned_calls": {
+        "name": "Cloud Planned Calls/Day"
+      },
       "server_status": {
         "name": "Server status"
       },
@@ -119,6 +131,12 @@
       "local_schedule": {
         "name": "Local Schedule"
       },
+      "cloud_auto_sync": {
+        "name": "Cloud Auto Sync"
+      },
+      "cloud_sync_devices": {
+        "name": "Cloud Sync Device List"
+      },
       "skill_open_window": {
         "name": "Skill: Open Window Auto-Assist"
       },
@@ -133,6 +151,14 @@
       },
       "skill_care_protect": {
         "name": "Skill: Care & Protect"
+      }
+    },
+    "number": {
+      "cloud_sync_interval": {
+        "name": "Cloud Sync Interval"
+      },
+      "max_preheat_minutes": {
+        "name": "Max Preheat Lead Time"
       }
     },
     "text": {
@@ -216,6 +242,32 @@
         "away_temp": {
           "name": "Eco Temperature",
           "description": "Optional target eco temperature in °C."
+        }
+      }
+    },
+    "set_cloud_sync": {
+      "name": "Set Cloud Sync Settings",
+      "description": "Configure Tado Cloud polling frequency and daily API reserve budget.",
+      "fields": {
+        "dynamic_interval_minutes": {
+          "name": "Dynamic Sync Interval (minutes)",
+          "description": "Minutes between dynamic Cloud syncs (5-1440)."
+        },
+        "static_interval_hours": {
+          "name": "Static Config Interval (hours)",
+          "description": "Hours between static home/zone syncs (1-168)."
+        },
+        "auto_sync_enabled": {
+          "name": "Automatic Cloud Sync",
+          "description": "Enable or pause automatic background Tado Cloud syncing."
+        },
+        "sync_devices_on_dynamic": {
+          "name": "Sync Device List Every Poll",
+          "description": "Fetch deviceList alongside zoneStates (2 calls/sync instead of 1)."
+        },
+        "calls_reserve": {
+          "name": "Daily Call Reserve",
+          "description": "Custom daily API call reserve for Tado App and manual actions."
         }
       }
     }

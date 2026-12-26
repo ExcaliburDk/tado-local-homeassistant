@@ -31,10 +31,19 @@ async def async_setup_entry(
     entities = []
     devices = coordinator.data.get("devices", []) if coordinator.data else []
     skills = coordinator.data.get("skills", {}) if coordinator.data else {}
+    cloud_sync = coordinator.data.get("cloud_sync", {}) if coordinator.data else {}
+    status_sync = (
+        coordinator.data.get("status", {}).get("cloud_api", {}).get("sync_settings", {})
+        if coordinator.data
+        else {}
+    )
 
     for device in devices:
         if device.get("device_type") == MASTER_DEVICE:
             entities.append(TadoAwayModeSwitch(coordinator, device, base_url))
+            if cloud_sync or status_sync:
+                entities.append(TadoCloudAutoSyncSwitch(coordinator, device, base_url))
+                entities.append(TadoCloudSyncDevicesSwitch(coordinator, device, base_url))
             if skills:
                 for skill_id, icon in SKILL_IDS:
                     if skill_id in skills:
@@ -202,3 +211,107 @@ class TadoZoneLocalScheduleSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs) -> None:
         await self._set_schedule(False)
+
+
+class TadoCloudAutoSyncSwitch(CoordinatorEntity, SwitchEntity):
+    """Switch to enable/disable automatic background Tado Cloud syncing."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:cloud-sync"
+    _attr_translation_key = "cloud_auto_sync"
+
+    def __init__(self, coordinator, device_data, base_url):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._base_url = base_url
+        self._attr_unique_id = f"tado_local_cloud_auto_sync_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def is_on(self) -> bool:
+        if not self.coordinator.data:
+            return False
+        cs = self.coordinator.data.get("cloud_sync", {})
+        if isinstance(cs, dict) and isinstance(cs.get("settings"), dict):
+            return bool(cs["settings"].get("auto_sync_enabled", True))
+        sync_settings = (
+            self.coordinator.data.get("status", {})
+            .get("cloud_api", {})
+            .get("sync_settings", {})
+        )
+        return bool(sync_settings.get("auto_sync_enabled", True))
+
+    async def _set_enabled(self, enabled: bool) -> None:
+        url = f"{self._base_url}/api/cloud/sync"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={"auto_sync_enabled": enabled}) as response:
+                if response.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed toggling Cloud auto sync: %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Error toggling Cloud auto sync: %s", err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_enabled(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_enabled(False)
+
+
+class TadoCloudSyncDevicesSwitch(CoordinatorEntity, SwitchEntity):
+    """Switch to toggle fetching deviceList on every dynamic sync (2 calls vs 1)."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:devices"
+    _attr_translation_key = "cloud_sync_devices"
+
+    def __init__(self, coordinator, device_data, base_url):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._base_url = base_url
+        self._attr_unique_id = f"tado_local_cloud_sync_devices_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def is_on(self) -> bool:
+        if not self.coordinator.data:
+            return False
+        cs = self.coordinator.data.get("cloud_sync", {})
+        if isinstance(cs, dict) and isinstance(cs.get("settings"), dict):
+            return bool(cs["settings"].get("sync_devices_on_dynamic", True))
+        sync_settings = (
+            self.coordinator.data.get("status", {})
+            .get("cloud_api", {})
+            .get("sync_settings", {})
+        )
+        return bool(sync_settings.get("sync_devices_on_dynamic", True))
+
+    async def _set_sync_devices(self, enabled: bool) -> None:
+        url = f"{self._base_url}/api/cloud/sync"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={"sync_devices_on_dynamic": enabled}) as response:
+                if response.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed updating sync_devices_on_dynamic: %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Error updating sync_devices_on_dynamic: %s", err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_sync_devices(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_sync_devices(False)

@@ -84,6 +84,24 @@ async def async_setup_services(
             _LOGGER.error("Connection error setting away mode: %s", err)
         await coordinator.async_request_refresh()
 
+    async def handle_set_cloud_sync(call: ServiceCall) -> None:
+        """Service to configure Tado Cloud sync interval and reserve budget."""
+        payload = {}
+        for key in ("auto_sync_enabled", "sync_devices_on_dynamic", "clear_calls_reserve"):
+            if key in call.data:
+                payload[key] = bool(call.data[key])
+        for key in ("dynamic_interval_minutes", "static_interval_hours", "calls_reserve"):
+            if key in call.data and call.data[key] is not None:
+                payload[key] = int(call.data[key])
+        url = f"{base_url}/api/cloud/sync"
+        try:
+            async with session.post(url, json=payload) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error updating cloud sync settings: %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error updating cloud sync settings: %s", err)
+        await coordinator.async_request_refresh()
+
     hass.services.async_register(
         DOMAIN, "resume_all_schedules", handle_resume_schedules
     )
@@ -99,6 +117,9 @@ async def async_setup_services(
     hass.services.async_register(
         DOMAIN, "set_away_mode", handle_set_away_mode
     )
+    hass.services.async_register(
+        DOMAIN, "set_cloud_sync", handle_set_cloud_sync
+    )
 
 
 async def async_unload_services(hass: HomeAssistant) -> None:
@@ -108,3 +129,4 @@ async def async_unload_services(hass: HomeAssistant) -> None:
     hass.services.async_remove(DOMAIN, "run_valve_exercise")
     hass.services.async_remove(DOMAIN, "cancel_valve_exercise")
     hass.services.async_remove(DOMAIN, "set_away_mode")
+    hass.services.async_remove(DOMAIN, "set_cloud_sync")

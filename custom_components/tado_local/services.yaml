@@ -61,3 +61,44 @@ set_away_mode:
           max: 25
           step: 0.5
           unit_of_measurement: "°C"
+
+set_cloud_sync:
+  description: "Configure Tado Cloud polling interval and daily API quota reserve."
+  fields:
+    dynamic_interval_minutes:
+      required: false
+      description: "Interval in minutes between dynamic Cloud syncs (5-1440)."
+      example: 30
+      selector:
+        number:
+          min: 5
+          max: 1440
+          step: 5
+          unit_of_measurement: "min"
+    static_interval_hours:
+      required: false
+      description: "Interval in hours between static home/zone config syncs (1-168)."
+      example: 24
+      selector:
+        number:
+          min: 1
+          max: 168
+          unit_of_measurement: "h"
+    auto_sync_enabled:
+      required: false
+      description: "Enable or pause automatic background Tado Cloud syncing."
+      selector:
+        boolean:
+    sync_devices_on_dynamic:
+      required: false
+      description: "Include deviceList on every dynamic sync (2 API calls/sync instead of 1)."
+      selector:
+        boolean:
+    calls_reserve:
+      required: false
+      description: "Custom reserved API calls per day for Tado App and manual actions."
+      selector:
+        number:
+          min: 0
+          max: 50000
+          mode: box

@@ -3,7 +3,7 @@
 ![Tado Local](https://img.shields.io/badge/Tado-Local_Control-blue.svg)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Compatible-green.svg)
 ![IoT Class](https://img.shields.io/badge/IoT_Class-Local_Push-orange.svg)
-![Latest Version](https://img.shields.io/badge/Version-v1.2.1-brightgreen.svg)
+![Latest Version](https://img.shields.io/badge/Version-v1.3.0-brightgreen.svg)
 ![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)
 
 ## 🚀 Introduction
@@ -40,6 +40,18 @@ Unlike the standard Tado cloud integration, **this component does not rely on Ta
 ---
 
 ## 📋 Changelog
+
+### v1.3.0
+- 🏠 **Control Source Visibility (`Local Server` vs `Tado Server`)**:
+  - Added per-zone **Control Source** (`Local Server` / `Tado Server`) and **Local Schedule Blocks** diagnostic sensors.
+  - Added `control_source`, `local_schedule_enabled`, and `local_schedule_blocks` attributes to Climate entities.
+  - Setting Climate HVAC mode to `AUTO` on a zone with Local Schedule enabled now resumes the local schedule immediately without spending a Tado Cloud API call.
+- ☁️ **Configurable Tado Cloud Sync & Quota Budget**:
+  - Added **Cloud Sync Interval** (`number`, 5–1440 min), **Cloud Auto Sync** (`switch`), and **Cloud Sync Device List** (`switch`) entities on the Tado Bridge device.
+  - Added **Cloud Safe Max Syncs/Day** and **Cloud Planned Calls/Day** diagnostic sensors reflecting your Tado quota and connected equipment.
+  - Added `tado_local.set_cloud_sync` service for automations.
+- ⏱️ **Adaptive Early Start Max Preheat Lead Time**:
+  - Added per-zone **Max Preheat Lead Time** (`number`, 10–360 min) configuration entity.
 
 ### v1.2.1
 - 🔧 **Valve Opening Percentage Sensors (`0–100%`)**:
