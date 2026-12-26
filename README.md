@@ -3,7 +3,7 @@
 ![Tado Local](https://img.shields.io/badge/Tado-Local_Control-blue.svg)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Compatible-green.svg)
 ![IoT Class](https://img.shields.io/badge/IoT_Class-Local_Push-orange.svg)
-![Latest Version](https://img.shields.io/badge/Version-v1.3.0-brightgreen.svg)
+![Latest Version](https://img.shields.io/badge/Version-v1.4.1-brightgreen.svg)
 ![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)
 
 ## 🚀 Introduction
@@ -40,6 +40,22 @@ Unlike the standard Tado cloud integration, **this component does not rely on Ta
 ---
 
 ## 📋 Changelog
+
+### v1.4.1
+- 🏷️ Synced `hacs.json` and `manifest.json` version metadata for HACS discovery.
+
+### v1.4.0
+- 🚀 **Boost, Timed Overrides & Resume Schedule**:
+  - Added **Boost All (25°C / 30m)**, **Cancel All Overrides**, and per-room **Boost (30m)** / **Resume Schedule** buttons.
+  - Added per-room **Manual Override** diagnostic sensor and **Override Active** binary sensor.
+  - Added services `tado_local.boost_zone` and `tado_local.cancel_override`.
+- 🛡️ **Temperature Limits & Child Lock**:
+  - Added per-zone **Min Temp Limit** and **Max Temp Limit** (`number`, 5.0–30.0 °C) and **Child Lock** (`switch`).
+  - Added service `tado_local.set_zone_limits`.
+- ✈️ **Holiday Mode & Cloud Night Economy Window**:
+  - Added global **Holiday Mode** switch (`tado_local.set_holiday_mode` service) and **Night Economy Window** switch (`tado_local.set_cloud_sync` extended).
+- 📊 **Heating Stats, Mold Risk & Offline Recovery**:
+  - Added **Heating Today** / **Heating (7 Days)** duration sensors, **Mold Risk Warning** binary sensor, and **Offline (Auto-Recovery)** diagnostic binary sensor.
 
 ### v1.3.0
 - 🏠 **Control Source Visibility (`Local Server` vs `Tado Server`)**:
