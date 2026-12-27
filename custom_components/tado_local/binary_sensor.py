@@ -34,6 +34,7 @@ async def async_setup_entry(
         entities.append(TadoZoneOpenWindow(coordinator, zone))
         entities.append(TadoZoneOffline(coordinator, zone))
         entities.append(TadoZoneMoldWarning(coordinator, zone))
+        entities.append(TadoZoneVentilationAdvisable(coordinator, zone))
         entities.append(TadoZoneOverrideActive(coordinator, zone))
         ztype = zone.get("zone_type", "HEATING")
         if ztype == "AIR_CONDITIONING":
@@ -48,6 +49,7 @@ async def async_setup_entry(
             entities.append(TadoBridgeConnected(coordinator, device))
             entities.append(TadoCloudEnbled(coordinator, device))
             entities.append(TadoCloudAuthtenticated(coordinator, device, base_url))
+            entities.append(TadoCloudThrottled(coordinator, device))
         else:
             entities.append(TadoDeviceBattery(coordinator, device))
 
@@ -406,3 +408,44 @@ class TadoZoneOverrideActive(_BaseZoneBinarySensor):
     def is_on(self):
         ov = self._get_zone().get("manual_override")
         return bool(isinstance(ov, dict) and ov.get("active", False))
+
+
+class TadoZoneVentilationAdvisable(_BaseZoneBinarySensor):
+    """Indicates outdoor air is drier than indoor air (good time to open windows)."""
+
+    _attr_icon = "mdi:window-open-variant"
+    _attr_translation_key = "ventilation_advisable"
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_ventilation_advisable_{self._zone_id}"
+
+    @property
+    def is_on(self):
+        ac = self._get_zone().get("air_comfort")
+        return bool(isinstance(ac, dict) and ac.get("ventilation_advisable") is True)
+
+
+class TadoCloudThrottled(CoordinatorEntity, BinarySensorEntity):
+    """Indicates whether Cloud polling is auto-throttled due to low remaining quota."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_has_entity_name = True
+    _attr_translation_key = "cloud_throttled"
+
+    def __init__(self, coordinator, device_data):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._attr_unique_id = f"tado_local_cloud_throttled_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def is_on(self):
+        cs = self.coordinator.data.get("cloud_sync", {}) if self.coordinator.data else {}
+        quota = cs.get("quota", {}) if isinstance(cs, dict) else {}
+        return bool(quota.get("is_throttled", False))

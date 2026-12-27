@@ -46,6 +46,7 @@ async def async_setup_entry(
                 entities.append(TadoCloudAutoSyncSwitch(coordinator, device, base_url))
                 entities.append(TadoCloudSyncDevicesSwitch(coordinator, device, base_url))
                 entities.append(TadoCloudNightEconomySwitch(coordinator, device, base_url))
+                entities.append(TadoCloudAutoThrottleSwitch(coordinator, device, base_url))
             if skills:
                 for skill_id, icon in SKILL_IDS:
                     if skill_id in skills:
@@ -474,3 +475,47 @@ class TadoZoneChildLockSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs) -> None:
         await self._set_lock(False)
+
+
+class TadoCloudAutoThrottleSwitch(CoordinatorEntity, SwitchEntity):
+    """Switch to enable/disable Auto-Throttle protection below quota reserve."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:shield-speed"
+    _attr_translation_key = "cloud_auto_throttle"
+
+    def __init__(self, coordinator, device_data, base_url):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._base_url = base_url
+        self._attr_unique_id = f"tado_local_cloud_auto_throttle_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def is_on(self) -> bool:
+        cs = self.coordinator.data.get("cloud_sync", {}) if self.coordinator.data else {}
+        settings = cs.get("settings", {}) if isinstance(cs, dict) else {}
+        return bool(settings.get("auto_throttle_enabled", True))
+
+    async def _set_throttle(self, enabled: bool) -> None:
+        url = f"{self._base_url}/api/cloud/sync"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={"auto_throttle_enabled": enabled}) as response:
+                if response.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed toggling Auto-Throttle=%s: %s", enabled, await response.text())
+        except Exception as err:
+            _LOGGER.error("Error toggling Auto-Throttle: %s", err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_throttle(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_throttle(False)

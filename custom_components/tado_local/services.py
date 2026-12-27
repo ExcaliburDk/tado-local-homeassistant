@@ -87,10 +87,10 @@ async def async_setup_services(
     async def handle_set_cloud_sync(call: ServiceCall) -> None:
         """Service to configure Tado Cloud sync interval, reserve budget, and Night Economy."""
         payload = {}
-        for key in ("auto_sync_enabled", "sync_devices_on_dynamic", "clear_calls_reserve", "night_economy_enabled"):
+        for key in ("auto_sync_enabled", "sync_devices_on_dynamic", "clear_calls_reserve", "night_economy_enabled", "auto_throttle_enabled", "pause_when_throttled"):
             if key in call.data:
                 payload[key] = bool(call.data[key])
-        for key in ("dynamic_interval_minutes", "static_interval_hours", "calls_reserve", "night_interval_minutes"):
+        for key in ("dynamic_interval_minutes", "static_interval_hours", "calls_reserve", "night_interval_minutes", "throttle_reserve"):
             if key in call.data and call.data[key] is not None:
                 payload[key] = int(call.data[key])
         for key in ("night_start", "night_end"):
@@ -176,6 +176,41 @@ async def async_setup_services(
             _LOGGER.error("Connection error setting holiday mode: %s", err)
         await coordinator.async_request_refresh()
 
+    async def handle_apply_schedule_profile(call: ServiceCall) -> None:
+        """Service to apply a saved named schedule profile across rooms."""
+        payload = {"apply_enabled": bool(call.data.get("apply_enabled", True))}
+        if call.data.get("profile_id") is not None:
+            payload["profile_id"] = int(call.data["profile_id"])
+        if call.data.get("profile_name"):
+            payload["profile_name"] = str(call.data["profile_name"])
+        url = f"{base_url}/api/schedules/profiles/apply"
+        try:
+            async with session.post(url, json=payload) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error applying schedule profile: %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error applying schedule profile: %s", err)
+        await coordinator.async_request_refresh()
+
+    async def handle_set_outdoor_weather(call: ServiceCall) -> None:
+        """Service to push outdoor temperature/humidity or weather config to Air Comfort v2."""
+        payload = {}
+        for k in ("outdoor_temp", "outdoor_humidity", "latitude", "longitude", "wall_insulation_factor", "ventilation_ah_threshold"):
+            if k in call.data and call.data[k] is not None:
+                payload[k] = float(call.data[k])
+        if call.data.get("weather_source"):
+            payload["weather_source"] = str(call.data["weather_source"])
+        if "fetch_now" in call.data:
+            payload["fetch_now"] = bool(call.data["fetch_now"])
+        url = f"{base_url}/api/skills/weather"
+        try:
+            async with session.post(url, json=payload) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error setting outdoor weather: %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error setting outdoor weather: %s", err)
+        await coordinator.async_request_refresh()
+
     hass.services.async_register(
         DOMAIN, "resume_all_schedules", handle_resume_schedules
     )
@@ -206,6 +241,12 @@ async def async_setup_services(
     hass.services.async_register(
         DOMAIN, "set_holiday_mode", handle_set_holiday_mode
     )
+    hass.services.async_register(
+        DOMAIN, "apply_schedule_profile", handle_apply_schedule_profile
+    )
+    hass.services.async_register(
+        DOMAIN, "set_outdoor_weather", handle_set_outdoor_weather
+    )
 
 
 async def async_unload_services(hass: HomeAssistant) -> None:
@@ -220,3 +261,5 @@ async def async_unload_services(hass: HomeAssistant) -> None:
     hass.services.async_remove(DOMAIN, "cancel_override")
     hass.services.async_remove(DOMAIN, "set_zone_limits")
     hass.services.async_remove(DOMAIN, "set_holiday_mode")
+    hass.services.async_remove(DOMAIN, "apply_schedule_profile")
+    hass.services.async_remove(DOMAIN, "set_outdoor_weather")

@@ -3,7 +3,7 @@
 ![Tado Local](https://img.shields.io/badge/Tado-Local_Control-blue.svg)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Compatible-green.svg)
 ![IoT Class](https://img.shields.io/badge/IoT_Class-Local_Push-orange.svg)
-![Latest Version](https://img.shields.io/badge/Version-v1.4.1-brightgreen.svg)
+![Latest Version](https://img.shields.io/badge/Version-v1.5.0-brightgreen.svg)
 ![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)
 
 ## 🚀 Introduction
@@ -40,6 +40,17 @@ Unlike the standard Tado cloud integration, **this component does not rely on Ta
 ---
 
 ## 📋 Changelog
+
+### v1.5.0
+- 📋 **Named Schedule Profiles**:
+  - Added **Active Schedule Profile** diagnostic sensor and `tado_local.apply_schedule_profile` service to switch whole-house schedule presets via automations.
+- 🍃 **Smart Air Comfort v2 (Cold Wall & Ventilation Advice)**:
+  - Added per-room **Ventilation Advisable** binary sensor (compares indoor vs outdoor absolute humidity in g/m³).
+  - Enriched **Mold Risk** attributes with `indoor_ah_g_m3`, `outdoor_ah_g_m3`, `ah_delta_g_m3`, `wall_surface_temp`, `wall_surface_humidity`, and `wall_condensation_risk`.
+  - Added `tado_local.set_outdoor_weather` service to push outdoor sensors or trigger Open-Meteo refreshes.
+- 🛡️ **Cloud Quota Auto-Throttle & Reset Learning**:
+  - Added **Cloud Auto-Throttle Protection** switch, **Cloud Quota Throttled** binary sensor, and `learned_reset_time_utc` attribute on Cloud Safe Max Syncs.
+  - Extended `tado_local.set_cloud_sync` with `auto_throttle_enabled`, `throttle_reserve`, and `pause_when_throttled`.
 
 ### v1.4.1
 - 🏷️ Synced `hacs.json` and `manifest.json` version metadata for HACS discovery.

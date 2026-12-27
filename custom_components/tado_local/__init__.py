@@ -97,6 +97,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     if isinstance(zones_json, dict)
                     else None
                 )
+                active_schedule_profile = (
+                    zones_json.get("active_schedule_profile")
+                    if isinstance(zones_json, dict)
+                    else None
+                )
+                outdoor_weather = (
+                    zones_json.get("outdoor_weather")
+                    if isinstance(zones_json, dict)
+                    else None
+                )
 
                 # Optional Skills & Cloud Sync API endpoints (graceful fallback on older server builds)
                 skills_data = {}
@@ -137,6 +147,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "air_comfort": air_comfort,
                     "away_mode": away_mode,
                     "holiday_mode": holiday_mode,
+                    "active_schedule_profile": active_schedule_profile,
+                    "outdoor_weather": outdoor_weather,
                     "cloud_sync": cloud_sync,
                 }
 

@@ -105,6 +105,9 @@
       },
       "api_used": {
         "name": "API calls used"
+      },
+      "active_schedule_profile": {
+        "name": "Active Schedule Profile"
       }
     },
     "binary_sensor": {
@@ -135,6 +138,12 @@
       "mold_warning": {
         "name": "Mold Risk Warning"
       },
+      "ventilation_advisable": {
+        "name": "Ventilation Advisable"
+      },
+      "cloud_throttled": {
+        "name": "Cloud Quota Throttled"
+      },
       "override_active": {
         "name": "Boost / Override Active"
       },
@@ -163,6 +172,9 @@
       },
       "cloud_night_economy": {
         "name": "Cloud Night Economy Window"
+      },
+      "cloud_auto_throttle": {
+        "name": "Cloud Auto-Throttle Protection"
       },
       "skill_open_window": {
         "name": "Skill: Open Window Auto-Assist"
@@ -344,6 +356,14 @@
     "set_holiday_mode": {
       "name": "Set Holiday Mode",
       "description": "Enable or disable Holiday Mode with optional scheduled return time."
+    },
+    "apply_schedule_profile": {
+      "name": "Apply Schedule Profile",
+      "description": "Switch all rooms to a saved named schedule profile."
+    },
+    "set_outdoor_weather": {
+      "name": "Set Outdoor Weather & Wall Physics",
+      "description": "Push outdoor temperature/humidity or update cold-wall/ventilation thresholds."
     }
   }
 }

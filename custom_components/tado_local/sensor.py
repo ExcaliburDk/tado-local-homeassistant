@@ -55,6 +55,7 @@ async def async_setup_entry(
             entities.append(TadoApiDayLimit(coordinator, device))
             entities.append(TadoApiCallsLeft(coordinator, device))
             entities.append(TadoApiCallsUsed(coordinator, device))
+            entities.append(TadoActiveScheduleProfile(coordinator, device))
             if cloud_sync:
                 entities.append(TadoCloudSafeMaxSyncs(coordinator, device))
                 entities.append(TadoCloudPlannedCalls(coordinator, device))
@@ -412,6 +413,13 @@ class TadoZoneMoldRisk(TadoZoneBaseSensor):
             "recommendation": c.get("recommendation"),
             "recommendation_label": c.get("recommendation_label"),
             "comfort_level": c.get("comfort_level"),
+            "indoor_ah_g_m3": c.get("indoor_ah_g_m3"),
+            "outdoor_ah_g_m3": c.get("outdoor_ah_g_m3"),
+            "ah_delta_g_m3": c.get("ah_delta_g_m3"),
+            "ventilation_advisable": c.get("ventilation_advisable"),
+            "wall_surface_temp": c.get("wall_surface_temp"),
+            "wall_surface_humidity": c.get("wall_surface_humidity"),
+            "wall_condensation_risk": c.get("wall_condensation_risk"),
         }
 
 
@@ -634,6 +642,7 @@ class TadoCloudSafeMaxSyncs(CoordinatorEntity, SensorEntity):
             return {}
         calc = cs.get("calculation", {})
         eq = cs.get("equipment", {})
+        quota = cs.get("quota", {})
         return {
             "max_syncs_per_day_raw": calc.get("max_syncs_per_day_raw"),
             "min_interval_minutes_safe": calc.get("min_interval_minutes_safe"),
@@ -646,6 +655,10 @@ class TadoCloudSafeMaxSyncs(CoordinatorEntity, SensorEntity):
             "device_count": eq.get("device_count"),
             "night_economy_active_now": calc.get("night_economy_active_now"),
             "night_hours": calc.get("night_hours"),
+            "is_throttled": quota.get("is_throttled"),
+            "throttle_reserve": quota.get("throttle_reserve"),
+            "learned_reset_time_utc": quota.get("learned_reset_time_utc"),
+            "last_reset_detected_at": quota.get("last_reset_detected_at"),
         }
 
 
@@ -760,3 +773,42 @@ class TadoZoneManualOverride(TadoZoneBaseSensor):
         if not isinstance(ov, dict):
             return {"active": False}
         return ov
+
+
+class TadoActiveScheduleProfile(CoordinatorEntity, SensorEntity):
+    """Currently active named whole-house local schedule profile."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:calendar-multiple-check"
+    _attr_translation_key = "active_schedule_profile"
+
+    def __init__(self, coordinator, device_data):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._attr_unique_id = f"tado_local_active_schedule_profile_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def native_value(self):
+        prof = self.coordinator.data.get("active_schedule_profile") if self.coordinator.data else None
+        if isinstance(prof, dict) and prof.get("name"):
+            return prof.get("name")
+        return "None"
+
+    @property
+    def extra_state_attributes(self):
+        prof = self.coordinator.data.get("active_schedule_profile") if self.coordinator.data else None
+        if not isinstance(prof, dict):
+            return {}
+        return {
+            "profile_id": prof.get("profile_id"),
+            "description": prof.get("description"),
+            "zone_count": prof.get("zone_count"),
+            "block_count": prof.get("block_count"),
+            "updated_at": prof.get("updated_at"),
+        }
