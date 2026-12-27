@@ -176,6 +176,12 @@
       "cloud_auto_throttle": {
         "name": "Cloud Auto-Throttle Protection"
       },
+      "external_window_optin": {
+        "name": "Optional: External Window Sensor"
+      },
+      "external_temp_optin": {
+        "name": "Optional: External Temp Calibration"
+      },
       "skill_open_window": {
         "name": "Skill: Open Window Auto-Assist"
       },
@@ -364,6 +370,18 @@
     "set_outdoor_weather": {
       "name": "Set Outdoor Weather & Wall Physics",
       "description": "Push outdoor temperature/humidity or update cold-wall/ventilation thresholds."
+    },
+    "configure_external_sensors": {
+      "name": "Configure Optional External Sensors",
+      "description": "Enable or configure opt-in external window contact and room thermometer calibration per zone."
+    },
+    "report_external_window": {
+      "name": "Report External Window State",
+      "description": "Forward an external door/window binary sensor state to a zone."
+    },
+    "report_external_temperature": {
+      "name": "Report External Room Temperature",
+      "description": "Forward an external room temperature reading for optional TRV offset calibration."
     }
   }
 }

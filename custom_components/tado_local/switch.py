@@ -59,6 +59,8 @@ async def async_setup_entry(
     for zone in zones:
         entities.append(TadoZoneLocalScheduleSwitch(coordinator, zone, base_url))
         entities.append(TadoZoneChildLockSwitch(coordinator, zone, base_url))
+        entities.append(TadoZoneExternalWindowSwitch(coordinator, zone, base_url))
+        entities.append(TadoZoneExternalTempSwitch(coordinator, zone, base_url))
 
     async_add_entities(entities)
 
@@ -519,3 +521,80 @@ class TadoCloudAutoThrottleSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs) -> None:
         await self._set_throttle(False)
+
+
+class _TadoZoneExternalOptInSwitch(CoordinatorEntity, SwitchEntity):
+    """Opt-in zone external sensor switch (disabled by default in Entity Registry)."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator, zone_data, base_url, field: str, key: str, icon: str):
+        super().__init__(coordinator)
+        self._zone_id = zone_data.get("zone_id") or zone_data.get("id")
+        self._zone_name = zone_data.get("name")
+        self._tado_zone_id = zone_data.get("tado_zone_id", "")
+        self._base_url = base_url
+        self._field = field
+        self._attr_icon = icon
+        self._attr_translation_key = key
+        self._attr_unique_id = f"tado_local_{key}_{self._zone_id}"
+
+    @property
+    def device_info(self):
+        return {
+            "configuration_url": f"https://app.tado.com/en/main/home/zoneV2/{self._tado_zone_id}/",
+            "identifiers": {(DOMAIN, "zone", self._zone_id)},
+            "name": self._zone_name,
+            "manufacturer": MANUFACTURER,
+            "model": format_model("zone_control"),
+        }
+
+    @property
+    def is_on(self) -> bool:
+        zones = self.coordinator.data.get("zones", []) if self.coordinator.data else []
+        for zone in zones:
+            zid = zone.get("zone_id") or zone.get("id")
+            if zid == self._zone_id:
+                ext = zone.get("external_sensors")
+                return bool(isinstance(ext, dict) and ext.get(self._field, False))
+        return False
+
+    async def _set_flag(self, enabled: bool) -> None:
+        url = f"{self._base_url}/zones/{self._zone_id}/external/config"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={self._field: enabled}) as response:
+                if response.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed updating %s for zone %s: %s", self._field, self._zone_id, await response.text())
+        except Exception as err:
+            _LOGGER.error("Error updating %s for zone %s: %s", self._field, self._zone_id, err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_flag(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_flag(False)
+
+
+class TadoZoneExternalWindowSwitch(_TadoZoneExternalOptInSwitch):
+    """Opt-in switch enabling external door/window contact pausing for the zone."""
+
+    def __init__(self, coordinator, zone_data, base_url):
+        super().__init__(
+            coordinator, zone_data, base_url,
+            "ext_window_enabled", "external_window_optin", "mdi:window-closed-variant",
+        )
+
+
+class TadoZoneExternalTempSwitch(_TadoZoneExternalOptInSwitch):
+    """Opt-in switch enabling external room temperature offset calibration for the zone."""
+
+    def __init__(self, coordinator, zone_data, base_url):
+        super().__init__(
+            coordinator, zone_data, base_url,
+            "ext_temp_enabled", "external_temp_optin", "mdi:thermometer-probe",
+        )

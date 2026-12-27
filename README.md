@@ -3,7 +3,7 @@
 ![Tado Local](https://img.shields.io/badge/Tado-Local_Control-blue.svg)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Compatible-green.svg)
 ![IoT Class](https://img.shields.io/badge/IoT_Class-Local_Push-orange.svg)
-![Latest Version](https://img.shields.io/badge/Version-v1.5.0-brightgreen.svg)
+![Latest Version](https://img.shields.io/badge/Version-v1.6.0-brightgreen.svg)
 ![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)
 
 ## 🚀 Introduction
@@ -40,6 +40,13 @@ Unlike the standard Tado cloud integration, **this component does not rely on Ta
 ---
 
 ## 📋 Changelog
+
+### v1.6.0
+- 🌦️ **Weather-Compensated Early Start & Presence-Aware Overrides**:
+  - Extended `tado_local.boost_zone` with optional `presence_aware` flag (auto-clears holds when switching Home ↔ Away).
+- 🔌 **Optional External Sensors (Opt-in, disabled by default)**:
+  - Added optional per-zone **External Window Sensor** and **External Temp Calibration** configuration switches (`entity_registry_enabled_default = false`).
+  - Added services `tado_local.configure_external_sensors`, `tado_local.report_external_window`, and `tado_local.report_external_temperature`.
 
 ### v1.5.0
 - 📋 **Named Schedule Profiles**:

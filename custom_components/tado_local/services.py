@@ -114,6 +114,8 @@ async def async_setup_services(
         }
         if call.data.get("duration_minutes") is not None:
             payload["duration_minutes"] = int(call.data["duration_minutes"])
+        if "presence_aware" in call.data:
+            payload["presence_aware"] = bool(call.data["presence_aware"])
         url = f"{base_url}/zones/{int(zone_id)}/boost" if zone_id is not None else f"{base_url}/zones/boost"
         try:
             async with session.post(url, json=payload) as response:
@@ -244,8 +246,74 @@ async def async_setup_services(
     hass.services.async_register(
         DOMAIN, "apply_schedule_profile", handle_apply_schedule_profile
     )
+    async def handle_configure_external_sensors(call: ServiceCall) -> None:
+        """Service to opt in/out external window contacts and room temperature sensors for a zone."""
+        zone_id = int(call.data["zone_id"])
+        payload = {}
+        for k in ("ext_window_enabled", "ext_temp_enabled", "apply_offset_to_cloud"):
+            if k in call.data:
+                payload[k] = bool(call.data[k])
+        for k in ("window_open_delay_s", "window_close_delay_s", "window_max_timeout_m", "temp_cooldown_m"):
+            if k in call.data and call.data[k] is not None:
+                payload[k] = int(call.data[k])
+        if call.data.get("temp_threshold_c") is not None:
+            payload["temp_threshold_c"] = float(call.data["temp_threshold_c"])
+        for k in ("ext_window_sensor", "ext_temp_sensor"):
+            if k in call.data and call.data[k] is not None:
+                payload[k] = str(call.data[k])
+        url = f"{base_url}/zones/{zone_id}/external/config"
+        try:
+            async with session.post(url, json=payload) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error configuring external sensors: %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error configuring external sensors: %s", err)
+        await coordinator.async_request_refresh()
+
+    async def handle_report_external_window(call: ServiceCall) -> None:
+        """Service to forward an opt-in HA window/door contact sensor state to a zone."""
+        zone_id = int(call.data["zone_id"])
+        payload = {
+            "is_open": bool(call.data["is_open"]),
+            "skip_delay": bool(call.data.get("skip_delay", False)),
+        }
+        if call.data.get("sensor_name"):
+            payload["sensor_name"] = str(call.data["sensor_name"])
+        url = f"{base_url}/zones/{zone_id}/external/window"
+        try:
+            async with session.post(url, json=payload) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error reporting external window: %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error reporting external window: %s", err)
+        await coordinator.async_request_refresh()
+
+    async def handle_report_external_temperature(call: ServiceCall) -> None:
+        """Service to forward an opt-in external room temperature sensor reading for offset calibration."""
+        zone_id = int(call.data["zone_id"])
+        payload = {"external_temp": float(call.data["external_temp"])}
+        if call.data.get("sensor_name"):
+            payload["sensor_name"] = str(call.data["sensor_name"])
+        url = f"{base_url}/zones/{zone_id}/external/temperature"
+        try:
+            async with session.post(url, json=payload) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error reporting external temp: %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error reporting external temp: %s", err)
+        await coordinator.async_request_refresh()
+
     hass.services.async_register(
         DOMAIN, "set_outdoor_weather", handle_set_outdoor_weather
+    )
+    hass.services.async_register(
+        DOMAIN, "configure_external_sensors", handle_configure_external_sensors
+    )
+    hass.services.async_register(
+        DOMAIN, "report_external_window", handle_report_external_window
+    )
+    hass.services.async_register(
+        DOMAIN, "report_external_temperature", handle_report_external_temperature
     )
 
 
@@ -263,3 +331,6 @@ async def async_unload_services(hass: HomeAssistant) -> None:
     hass.services.async_remove(DOMAIN, "set_holiday_mode")
     hass.services.async_remove(DOMAIN, "apply_schedule_profile")
     hass.services.async_remove(DOMAIN, "set_outdoor_weather")
+    hass.services.async_remove(DOMAIN, "configure_external_sensors")
+    hass.services.async_remove(DOMAIN, "report_external_window")
+    hass.services.async_remove(DOMAIN, "report_external_temperature")
