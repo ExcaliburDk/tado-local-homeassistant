@@ -51,6 +51,8 @@ async def async_setup_entry(
             if skills:
                 if "early_start" in skills:
                     entities.append(TadoOptimalStopSwitch(coordinator, device, base_url))
+                if "air_comfort" in skills:
+                    entities.append(TadoOperativeComfortSwitch(coordinator, device, base_url))
                 for skill_id, icon in SKILL_IDS:
                     if skill_id in skills:
                         entities.append(
@@ -63,6 +65,7 @@ async def async_setup_entry(
         entities.append(TadoZoneLocalScheduleSwitch(coordinator, zone, base_url))
         entities.append(TadoZoneAwayScheduleSwitch(coordinator, zone, base_url))
         entities.append(TadoZoneGuestExemptSwitch(coordinator, zone, base_url))
+        entities.append(TadoZoneOperativeCompSwitch(coordinator, zone, base_url))
         entities.append(TadoZoneChildLockSwitch(coordinator, zone, base_url))
         entities.append(TadoZoneExternalWindowSwitch(coordinator, zone, base_url))
         entities.append(TadoZoneExternalTempSwitch(coordinator, zone, base_url))
@@ -800,3 +803,103 @@ class TadoZoneAwayScheduleSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs) -> None:
         await self._set_away_sched(False)
+
+
+class TadoOperativeComfortSwitch(CoordinatorEntity, SwitchEntity):
+    """Global switch for Operative Temperature (T_op) cold-wall comfort compensation."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:home-thermometer-outline"
+    _attr_translation_key = "operative_comfort_global"
+
+    def __init__(self, coordinator, device_data, base_url):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._base_url = base_url
+        self._attr_unique_id = f"tado_local_operative_comfort_global_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def is_on(self) -> bool:
+        skills = self.coordinator.data.get("skills", {}) if self.coordinator.data else {}
+        ac = skills.get("air_comfort", {}) if isinstance(skills, dict) else {}
+        cfg = ac.get("config", {}) if isinstance(ac, dict) else {}
+        return bool(cfg.get("operative_comfort_enabled", False))
+
+    async def _set_op(self, enabled: bool) -> None:
+        url = f"{self._base_url}/api/skills/air_comfort/config"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={"config": {"operative_comfort_enabled": enabled}}) as resp:
+                if resp.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed toggling Operative Comfort: %s", await resp.text())
+        except Exception as err:
+            _LOGGER.error("Error toggling Operative Comfort: %s", err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_op(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_op(False)
+
+
+class TadoZoneOperativeCompSwitch(CoordinatorEntity, SwitchEntity):
+    """Per-room switch for Operative Temperature (T_op) cold-wall comfort compensation."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+    _attr_icon = "mdi:thermometer-plus"
+    _attr_translation_key = "operative_comp"
+
+    def __init__(self, coordinator, zone_data, base_url):
+        super().__init__(coordinator)
+        self._zone_id = zone_data.get("zone_id") or zone_data.get("id")
+        self._zone_name = zone_data.get("name")
+        self._tado_zone_id = zone_data.get("tado_zone_id", "")
+        self._base_url = base_url
+        self._attr_unique_id = f"tado_local_operative_comp_{self._zone_id}"
+
+    @property
+    def device_info(self):
+        return {
+            "configuration_url": f"https://app.tado.com/en/main/home/zoneV2/{self._tado_zone_id}/",
+            "identifiers": {(DOMAIN, "zone", self._zone_id)},
+            "name": self._zone_name,
+            "manufacturer": MANUFACTURER,
+            "model": format_model("zone_control"),
+        }
+
+    @property
+    def is_on(self) -> bool:
+        zones = self.coordinator.data.get("zones", []) if self.coordinator.data else []
+        for z in zones:
+            if (z.get("zone_id") or z.get("id")) == self._zone_id:
+                hyg = z.get("hygrothermal")
+                return bool(isinstance(hyg, dict) and hyg.get("operative_comp_enabled", False))
+        return False
+
+    async def _set_zone_op(self, enabled: bool) -> None:
+        url = f"{self._base_url}/zones/{self._zone_id}/hygrothermal"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={"operative_comp_enabled": enabled}) as resp:
+                if resp.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed toggling operative comp for zone %s: %s", self._zone_id, await resp.text())
+        except Exception as err:
+            _LOGGER.error("Error toggling operative comp for zone %s: %s", self._zone_id, err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_zone_op(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_zone_op(False)

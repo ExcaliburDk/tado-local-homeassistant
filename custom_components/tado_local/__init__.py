@@ -117,6 +117,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     if isinstance(zones_json, dict)
                     else None
                 )
+                energy_summary = (
+                    zones_json.get("energy_summary")
+                    if isinstance(zones_json, dict)
+                    else None
+                )
 
                 # Optional Skills & Cloud Sync API endpoints (graceful fallback on older server builds)
                 skills_data = {}
@@ -172,6 +177,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "active_schedule_profile": active_schedule_profile,
                     "outdoor_weather": outdoor_weather,
                     "cloud_sync": cloud_sync,
+                    "energy_summary": energy_summary,
                 }
 
         except Exception as err:
@@ -261,6 +267,7 @@ def handle_event(coordinator: DataUpdateCoordinator, event: dict) -> None:
     active_schedule_profile = current_data.get("active_schedule_profile", None)
     outdoor_weather = current_data.get("outdoor_weather", None)
     cloud_sync = current_data.get("cloud_sync", {})
+    energy_summary = current_data.get("energy_summary", None)
     updated = False
 
     if event_type == "zone":
@@ -348,6 +355,7 @@ def handle_event(coordinator: DataUpdateCoordinator, event: dict) -> None:
                 "active_schedule_profile": active_schedule_profile,
                 "outdoor_weather": outdoor_weather,
                 "cloud_sync": cloud_sync,
+                "energy_summary": energy_summary,
             }
         )
 

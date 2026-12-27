@@ -40,6 +40,7 @@ async def async_setup_entry(
             entities.append(TadoZoneBoostButton(coordinator, zone, base_url))
         entities.append(TadoZoneResumeHeatingButton(coordinator, zone, base_url))
         entities.append(TadoZoneCancelOverrideButton(coordinator, zone, base_url))
+        entities.append(TadoZoneMarkAiredButton(coordinator, zone, base_url))
 
     async_add_entities(entities)
 
@@ -345,4 +346,18 @@ class TadoZoneCancelOverrideButton(_ActionButton):
         super().__init__(
             coordinator, {(DOMAIN, "zone", zid)}, f"tado_local_zone_cancel_override_{zid}",
             base_url, f"/zones/{zid}/override/cancel",
+        )
+
+
+class TadoZoneMarkAiredButton(_ActionButton):
+    """Button to mark a room as freshly aired out (resets ventilation tracker)."""
+
+    _attr_icon = "mdi:weather-windy"
+    _attr_translation_key = "zone_mark_aired"
+
+    def __init__(self, coordinator, zone_data, base_url):
+        zid = zone_data.get("zone_id") or zone_data.get("id")
+        super().__init__(
+            coordinator, {(DOMAIN, "zone", zid)}, f"tado_local_zone_mark_aired_{zid}",
+            base_url, f"/zones/{zid}/ventilation/aired", {"duration_minutes": 10},
         )

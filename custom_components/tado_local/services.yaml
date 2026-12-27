@@ -486,3 +486,103 @@ set_guest_mode:
       description: "True to enable Guest Mode."
       selector:
         boolean:
+
+mark_room_aired:
+  description: "Mark a room as freshly aired out to reset its Ventilation Tracker."
+  fields:
+    zone_id:
+      required: true
+      description: "Zone ID to mark as aired."
+      selector:
+        number:
+          min: 1
+          mode: box
+    duration_minutes:
+      required: false
+      description: "Airing duration in minutes (default 10)."
+      selector:
+        number:
+          min: 1
+          max: 120
+          unit_of_measurement: "min"
+
+configure_energy:
+  description: "Configure energy tariff pricing, boiler efficiency, calibration factor, or per-zone radiator wattage."
+  fields:
+    energy_unit:
+      required: false
+      description: "Unit ('kWh' or 'm3')."
+      selector:
+        select:
+          options:
+            - "kWh"
+            - "m3"
+    unit_price:
+      required: false
+      description: "Tariff price per unit."
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 0.01
+    currency:
+      required: false
+      description: "Currency label (e.g. DKK, EUR, GBP)."
+      selector:
+        text:
+    kwh_per_m3:
+      required: false
+      description: "Gas conversion factor (kWh per m³)."
+      selector:
+        number:
+          min: 1
+          max: 25
+          step: 0.1
+    calibration_factor:
+      required: false
+      description: "Multiplier calibrated from meter readings (e.g. 1.0)."
+      selector:
+        number:
+          min: 0.1
+          max: 5.0
+          step: 0.01
+    boiler_efficiency:
+      required: false
+      description: "Boiler / system efficiency (0.3-1.0)."
+      selector:
+        number:
+          min: 0.3
+          max: 1.0
+          step: 0.01
+    zone_id:
+      required: false
+      description: "Optional zone ID to update nominal radiator wattage."
+      selector:
+        number:
+          min: 1
+          mode: box
+    radiator_watts:
+      required: false
+      description: "Nominal radiator power output at full flow (W)."
+      selector:
+        number:
+          min: 100
+          max: 10000
+          step: 100
+          unit_of_measurement: "W"
+
+record_meter_reading:
+  description: "Record an actual meter reading to auto-calibrate energy estimator accuracy."
+  fields:
+    meter_value:
+      required: true
+      description: "Cumulative meter reading (in configured energy_unit)."
+      selector:
+        number:
+          min: 0
+          step: 0.1
+    notes:
+      required: false
+      description: "Optional note."
+      selector:
+        text:

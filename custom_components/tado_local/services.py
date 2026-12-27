@@ -334,6 +334,51 @@ async def async_setup_services(
             _LOGGER.error("Connection error setting guest mode: %s", err)
         await coordinator.async_request_refresh()
 
+    async def _post_json(path: str, payload: dict, label: str) -> None:
+        url = f"{base_url}{path}"
+        try:
+            async with session.post(url, json=payload) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error %s: %s", label, await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error %s: %s", label, err)
+
+    async def handle_mark_room_aired(call: ServiceCall) -> None:
+        """Mark a zone as freshly aired out to reset its Ventilation Tracker."""
+        zone_id = int(call.data["zone_id"])
+        duration = int(call.data.get("duration_minutes", 10))
+        await _post_json(
+            f"/zones/{zone_id}/ventilation/aired",
+            {"duration_minutes": duration},
+            f"marking zone {zone_id} aired",
+        )
+        await coordinator.async_request_refresh()
+
+    async def handle_configure_energy(call: ServiceCall) -> None:
+        """Update energy estimator pricing/calibration or per-zone radiator watts."""
+        cfg_payload = {}
+        for k in ("energy_unit", "currency"):
+            if call.data.get(k):
+                cfg_payload[k] = str(call.data[k])
+        for k in ("unit_price", "kwh_per_m3", "calibration_factor", "boiler_efficiency"):
+            if call.data.get(k) is not None:
+                cfg_payload[k] = float(call.data[k])
+        if cfg_payload:
+            await _post_json("/api/energy/config", cfg_payload, "configuring energy settings")
+        if call.data.get("zone_id") is not None and call.data.get("radiator_watts") is not None:
+            zid = int(call.data["zone_id"])
+            watts = int(call.data["radiator_watts"])
+            await _post_json(f"/zones/{zid}/energy", {"radiator_watts": watts}, f"setting zone {zid} watts")
+        await coordinator.async_request_refresh()
+
+    async def handle_record_meter_reading(call: ServiceCall) -> None:
+        """Record a utility meter reading to auto-calibrate energy estimates."""
+        payload = {"meter_value": float(call.data["meter_value"])}
+        if call.data.get("notes"):
+            payload["notes"] = str(call.data["notes"])
+        await _post_json("/api/energy/meter", payload, "recording meter reading")
+        await coordinator.async_request_refresh()
+
     hass.services.async_register(
         DOMAIN, "set_outdoor_weather", handle_set_outdoor_weather
     )
@@ -351,6 +396,15 @@ async def async_setup_services(
     )
     hass.services.async_register(
         DOMAIN, "set_guest_mode", handle_set_guest_mode
+    )
+    hass.services.async_register(
+        DOMAIN, "mark_room_aired", handle_mark_room_aired
+    )
+    hass.services.async_register(
+        DOMAIN, "configure_energy", handle_configure_energy
+    )
+    hass.services.async_register(
+        DOMAIN, "record_meter_reading", handle_record_meter_reading
     )
 
 
@@ -373,3 +427,6 @@ async def async_unload_services(hass: HomeAssistant) -> None:
     hass.services.async_remove(DOMAIN, "report_external_temperature")
     hass.services.async_remove(DOMAIN, "set_zone_presence")
     hass.services.async_remove(DOMAIN, "set_guest_mode")
+    hass.services.async_remove(DOMAIN, "mark_room_aired")
+    hass.services.async_remove(DOMAIN, "configure_energy")
+    hass.services.async_remove(DOMAIN, "record_meter_reading")

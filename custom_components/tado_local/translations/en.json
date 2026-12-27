@@ -117,6 +117,21 @@
       },
       "suppressed_writes": {
         "name": "Action Guard Suppressed Writes"
+      },
+      "vtt_mold_index": {
+        "name": "VTT Mould Index"
+      },
+      "hours_since_aired": {
+        "name": "Hours Since Last Aired"
+      },
+      "zone_energy_today": {
+        "name": "Energy Today"
+      },
+      "active_heat_demand": {
+        "name": "Active Heat Demand"
+      },
+      "energy_today": {
+        "name": "Total Energy Today"
       }
     },
     "binary_sensor": {
@@ -149,6 +164,9 @@
       },
       "ventilation_advisable": {
         "name": "Ventilation Advisable"
+      },
+      "ventilation_needed": {
+        "name": "Airing Overdue"
       },
       "cloud_throttled": {
         "name": "Cloud Quota Throttled"
@@ -217,6 +235,12 @@
       },
       "away_schedule": {
         "name": "Dedicated Away Schedule"
+      },
+      "operative_comfort_global": {
+        "name": "Operative Temperature Comfort Boost"
+      },
+      "operative_comp": {
+        "name": "Operative Cold-Wall Boost"
       }
     },
     "select": {
@@ -288,6 +312,9 @@
       },
       "zone_cancel_override": {
         "name": "Resume Schedule (Cancel Override)"
+      },
+      "zone_mark_aired": {
+        "name": "Mark Freshly Aired"
       }
     }
   },
@@ -428,6 +455,18 @@
     "set_guest_mode": {
       "name": "Set Guest Mode",
       "description": "Enable or disable Guest Mode across rooms marked Guest Exempt."
+    },
+    "mark_room_aired": {
+      "name": "Mark Room Aired Out",
+      "description": "Record a manual room airing event to reset its Ventilation Tracker."
+    },
+    "configure_energy": {
+      "name": "Configure Energy & Radiator Watts",
+      "description": "Update energy tariff pricing, boiler efficiency, calibration factor, or radiator wattage."
+    },
+    "record_meter_reading": {
+      "name": "Record Utility Meter Reading",
+      "description": "Log a real meter reading to auto-calibrate heating energy consumption estimates."
     }
   }
 }

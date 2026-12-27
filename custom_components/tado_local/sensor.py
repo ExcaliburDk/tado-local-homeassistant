@@ -5,7 +5,14 @@ from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, UnitOfTemperature, UnitOfTime, EntityCategory
+from homeassistant.const import (
+    PERCENTAGE,
+    UnitOfEnergy,
+    UnitOfPower,
+    UnitOfTemperature,
+    UnitOfTime,
+    EntityCategory,
+)
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -32,6 +39,8 @@ async def async_setup_entry(
         entities.append(TadoZoneTargetTemp(coordinator, zone))
         entities.append(TadoZoneDewPoint(coordinator, zone))
         entities.append(TadoZoneMoldRisk(coordinator, zone))
+        entities.append(TadoZoneVttMoldSensor(coordinator, zone))
+        entities.append(TadoZoneHoursSinceAiredSensor(coordinator, zone))
         entities.append(TadoZoneHeatingRate(coordinator, zone))
         entities.append(TadoZoneControlSource(coordinator, zone))
         entities.append(TadoZoneLocalScheduleBlocks(coordinator, zone))
@@ -42,6 +51,7 @@ async def async_setup_entry(
             entities.append(TadoZoneValveOpeningCloud(coordinator, zone))
             entities.append(TadoZoneHeatingToday(coordinator, zone))
             entities.append(TadoZoneHeatingWeek(coordinator, zone))
+            entities.append(TadoZoneEnergyTodaySensor(coordinator, zone))
 
     # 2. Sensori Dispositivo (Numero di Serie)
     devices_data = coordinator.data.get("devices", []) if coordinator.data else []
@@ -59,6 +69,8 @@ async def async_setup_entry(
             entities.append(TadoHealthScoreSensor(coordinator, device))
             entities.append(TadoActiveInsightsSensor(coordinator, device))
             entities.append(TadoSuppressedWritesSensor(coordinator, device))
+            entities.append(TadoActiveHeatDemandSensor(coordinator, device))
+            entities.append(TadoEnergyTodaySensor(coordinator, device))
             if cloud_sync:
                 entities.append(TadoCloudSafeMaxSyncs(coordinator, device))
                 entities.append(TadoCloudPlannedCalls(coordinator, device))
@@ -423,6 +435,10 @@ class TadoZoneMoldRisk(TadoZoneBaseSensor):
             "wall_surface_temp": c.get("wall_surface_temp"),
             "wall_surface_humidity": c.get("wall_surface_humidity"),
             "wall_condensation_risk": c.get("wall_condensation_risk"),
+            "vtt_index": c.get("vtt_index"),
+            "vtt_risk": c.get("vtt_risk"),
+            "operative_temp": c.get("operative_temp"),
+            "operative_boost_c": c.get("operative_boost_c"),
         }
 
 
@@ -923,3 +939,200 @@ class TadoSuppressedWritesSensor(CoordinatorEntity, SensorEntity):
     def native_value(self):
         st = self.coordinator.data.get("status", {}) if self.coordinator.data else {}
         return st.get("suppressed_writes", 0)
+
+
+class TadoZoneVttMoldSensor(TadoZoneBaseSensor):
+    """Dynamic Finnish VTT mould growth index (0.0-6.0) per room."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:mushroom-outline"
+    _attr_translation_key = "vtt_mold_index"
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_vtt_mold_{self._zone_id}"
+
+    @property
+    def native_value(self):
+        hyg = self._get_zone().get("hygrothermal")
+        if isinstance(hyg, dict):
+            return hyg.get("vtt_index")
+        return None
+
+    @property
+    def extra_state_attributes(self):
+        hyg = self._get_zone().get("hygrothermal")
+        if not isinstance(hyg, dict):
+            return {}
+        return {
+            "vtt_risk": hyg.get("vtt_risk"),
+            "vtt_dry_hours": hyg.get("vtt_dry_hours"),
+            "operative_temp": hyg.get("operative_temp"),
+            "operative_boost_c": hyg.get("operative_boost_c"),
+            "operative_comp_enabled": hyg.get("operative_comp_enabled"),
+        }
+
+
+class TadoZoneHoursSinceAiredSensor(TadoZoneBaseSensor):
+    """Hours elapsed since last room airing (>=3 min window opening or manual mark)."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTime.HOURS
+    _attr_icon = "mdi:window-open-variant"
+    _attr_translation_key = "hours_since_aired"
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_hours_since_aired_{self._zone_id}"
+
+    @property
+    def native_value(self):
+        vent = self._get_zone().get("ventilation")
+        if isinstance(vent, dict):
+            return vent.get("hours_since_aired")
+        return None
+
+    @property
+    def extra_state_attributes(self):
+        vent = self._get_zone().get("ventilation")
+        if not isinstance(vent, dict):
+            return {}
+        return {
+            "last_aired_at": vent.get("last_aired_at"),
+            "last_aired_duration_minutes": vent.get("last_aired_duration_minutes"),
+            "aired_count_today": vent.get("aired_count_today"),
+            "remind_after_hours": vent.get("remind_after_hours"),
+            "ventilation_needed": vent.get("ventilation_needed"),
+            "status": vent.get("status"),
+        }
+
+
+class TadoZoneEnergyTodaySensor(TadoZoneBaseSensor):
+    """Estimated energy consumption today (kWh) per heating zone."""
+
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_icon = "mdi:lightning-bolt-outline"
+    _attr_translation_key = "zone_energy_today"
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_zone_energy_today_{self._zone_id}"
+
+    @property
+    def native_value(self):
+        eng = self._get_zone().get("energy")
+        if isinstance(eng, dict):
+            return eng.get("today_kwh")
+        return None
+
+    @property
+    def extra_state_attributes(self):
+        eng = self._get_zone().get("energy")
+        if not isinstance(eng, dict):
+            return {}
+        return {
+            "radiator_watts": eng.get("radiator_watts"),
+            "active_watts": eng.get("active_watts"),
+            "last_24h_kwh": eng.get("last_24h_kwh"),
+            "week_kwh": eng.get("week_kwh"),
+            "today_cost": eng.get("today_cost"),
+            "week_cost": eng.get("week_cost"),
+            "currency": eng.get("currency"),
+        }
+
+
+class TadoActiveHeatDemandSensor(CoordinatorEntity, SensorEntity):
+    """Live total active thermal power demand across all radiators (W)."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+    _attr_icon = "mdi:radiator"
+    _attr_translation_key = "active_heat_demand"
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator, device_data):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._attr_unique_id = f"tado_local_active_heat_demand_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def native_value(self):
+        es = self.coordinator.data.get("energy_summary") if self.coordinator.data else None
+        if isinstance(es, dict):
+            return es.get("active_watts", 0)
+        return 0
+
+    @property
+    def extra_state_attributes(self):
+        es = self.coordinator.data.get("energy_summary") if self.coordinator.data else None
+        if not isinstance(es, dict):
+            return {}
+        total_w = es.get("total_radiator_watts") or 0
+        active_w = es.get("active_watts") or 0
+        return {
+            "total_radiator_watts": total_w,
+            "active_ratio_pct": round((active_w / total_w) * 100, 1) if total_w > 0 else 0.0,
+        }
+
+
+class TadoEnergyTodaySensor(CoordinatorEntity, SensorEntity):
+    """Total estimated heating energy today across the home (kWh)."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_icon = "mdi:meter-electric-outline"
+    _attr_translation_key = "energy_today"
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, coordinator, device_data):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._attr_unique_id = f"tado_local_energy_today_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def native_value(self):
+        es = self.coordinator.data.get("energy_summary") if self.coordinator.data else None
+        if isinstance(es, dict):
+            return es.get("today_kwh", 0.0)
+        return 0.0
+
+    @property
+    def extra_state_attributes(self):
+        es = self.coordinator.data.get("energy_summary") if self.coordinator.data else None
+        if not isinstance(es, dict):
+            return {}
+        settings = es.get("settings") or {}
+        return {
+            "today_cost": es.get("today_cost"),
+            "week_kwh": es.get("week_kwh"),
+            "week_cost": es.get("week_cost"),
+            "today_m3": es.get("today_m3"),
+            "week_m3": es.get("week_m3"),
+            "last_24h_kwh": es.get("last_24h_kwh"),
+            "currency": settings.get("currency"),
+            "energy_unit": settings.get("energy_unit"),
+            "unit_price": settings.get("unit_price"),
+            "calibration_factor": settings.get("calibration_factor"),
+        }

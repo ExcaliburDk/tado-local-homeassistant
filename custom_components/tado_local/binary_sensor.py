@@ -35,6 +35,7 @@ async def async_setup_entry(
         entities.append(TadoZoneOffline(coordinator, zone))
         entities.append(TadoZoneMoldWarning(coordinator, zone))
         entities.append(TadoZoneVentilationAdvisable(coordinator, zone))
+        entities.append(TadoZoneVentilationNeeded(coordinator, zone))
         entities.append(TadoZoneOverrideActive(coordinator, zone))
         ztype = zone.get("zone_type", "HEATING")
         if ztype == "AIR_CONDITIONING":
@@ -424,6 +425,23 @@ class TadoZoneVentilationAdvisable(_BaseZoneBinarySensor):
     def is_on(self):
         ac = self._get_zone().get("air_comfort")
         return bool(isinstance(ac, dict) and ac.get("ventilation_advisable") is True)
+
+
+class TadoZoneVentilationNeeded(_BaseZoneBinarySensor):
+    """Indicates room airing reminder is overdue based on Ventilation Tracker."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_icon = "mdi:air-purifier-off"
+    _attr_translation_key = "ventilation_needed"
+
+    def __init__(self, coordinator, zone_data):
+        super().__init__(coordinator, zone_data)
+        self._attr_unique_id = f"tado_local_ventilation_needed_{self._zone_id}"
+
+    @property
+    def is_on(self):
+        vent = self._get_zone().get("ventilation")
+        return bool(isinstance(vent, dict) and vent.get("ventilation_needed", False))
 
 
 class TadoCloudThrottled(CoordinatorEntity, BinarySensorEntity):
