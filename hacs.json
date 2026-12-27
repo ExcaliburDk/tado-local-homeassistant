@@ -1,7 +1,7 @@
 {
     "domain": "tado_local",
     "name": "Tado Local",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "documentation": "https://github.com/ExcaliburDk/tado-local-homeassistant",
     "codeowners": [
         "@ExcaliburDk"

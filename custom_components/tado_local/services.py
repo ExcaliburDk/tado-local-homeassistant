@@ -258,7 +258,7 @@ async def async_setup_services(
                 payload[k] = int(call.data[k])
         if call.data.get("temp_threshold_c") is not None:
             payload["temp_threshold_c"] = float(call.data["temp_threshold_c"])
-        for k in ("ext_window_sensor", "ext_temp_sensor"):
+        for k in ("ext_window_sensor", "ext_temp_sensor", "valve_control_mode"):
             if k in call.data and call.data[k] is not None:
                 payload[k] = str(call.data[k])
         url = f"{base_url}/zones/{zone_id}/external/config"
@@ -303,6 +303,37 @@ async def async_setup_services(
             _LOGGER.error("Connection error reporting external temp: %s", err)
         await coordinator.async_request_refresh()
 
+    async def handle_set_zone_presence(call: ServiceCall) -> None:
+        """Service to set per-room occupancy mode ('follow_home', 'occupied', 'unoccupied') and guest flag."""
+        zone_id = int(call.data["zone_id"])
+        payload = {}
+        if call.data.get("presence_mode"):
+            payload["presence_mode"] = str(call.data["presence_mode"])
+        if "guest_exempt" in call.data:
+            payload["guest_exempt"] = bool(call.data["guest_exempt"])
+        if call.data.get("unoccupied_temp") is not None:
+            payload["unoccupied_temp"] = float(call.data["unoccupied_temp"])
+        url = f"{base_url}/zones/{zone_id}/presence"
+        try:
+            async with session.post(url, json=payload) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error setting zone presence: %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error setting zone presence: %s", err)
+        await coordinator.async_request_refresh()
+
+    async def handle_set_guest_mode(call: ServiceCall) -> None:
+        """Service to enable/disable Guest Mode across exempted rooms."""
+        payload = {"enabled": bool(call.data.get("enabled", False))}
+        url = f"{base_url}/api/skills/guest"
+        try:
+            async with session.post(url, json=payload) as response:
+                if response.status != 200:
+                    _LOGGER.error("Error setting guest mode: %s", await response.text())
+        except Exception as err:
+            _LOGGER.error("Connection error setting guest mode: %s", err)
+        await coordinator.async_request_refresh()
+
     hass.services.async_register(
         DOMAIN, "set_outdoor_weather", handle_set_outdoor_weather
     )
@@ -314,6 +345,12 @@ async def async_setup_services(
     )
     hass.services.async_register(
         DOMAIN, "report_external_temperature", handle_report_external_temperature
+    )
+    hass.services.async_register(
+        DOMAIN, "set_zone_presence", handle_set_zone_presence
+    )
+    hass.services.async_register(
+        DOMAIN, "set_guest_mode", handle_set_guest_mode
     )
 
 
@@ -334,3 +371,5 @@ async def async_unload_services(hass: HomeAssistant) -> None:
     hass.services.async_remove(DOMAIN, "configure_external_sensors")
     hass.services.async_remove(DOMAIN, "report_external_window")
     hass.services.async_remove(DOMAIN, "report_external_temperature")
+    hass.services.async_remove(DOMAIN, "set_zone_presence")
+    hass.services.async_remove(DOMAIN, "set_guest_mode")

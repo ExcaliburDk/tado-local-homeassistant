@@ -107,6 +107,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     if isinstance(zones_json, dict)
                     else None
                 )
+                guest_mode = (
+                    zones_json.get("guest_mode")
+                    if isinstance(zones_json, dict)
+                    else None
+                )
+                insights_data = (
+                    zones_json.get("insights")
+                    if isinstance(zones_json, dict)
+                    else None
+                )
 
                 # Optional Skills & Cloud Sync API endpoints (graceful fallback on older server builds)
                 skills_data = {}
@@ -139,6 +149,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 except Exception:
                     pass
 
+                if not insights_data:
+                    try:
+                        async with session.get(f"{base_url}/api/insights") as resp_ins:
+                            if resp_ins.status == 200:
+                                ins_json = await resp_ins.json()
+                                if isinstance(ins_json, dict):
+                                    insights_data = ins_json
+                    except Exception:
+                        pass
+
                 return {
                     "zones": zones_list,
                     "devices": devices_list,
@@ -147,6 +167,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "air_comfort": air_comfort,
                     "away_mode": away_mode,
                     "holiday_mode": holiday_mode,
+                    "guest_mode": guest_mode,
+                    "insights": insights_data,
                     "active_schedule_profile": active_schedule_profile,
                     "outdoor_weather": outdoor_weather,
                     "cloud_sync": cloud_sync,
@@ -233,6 +255,11 @@ def handle_event(coordinator: DataUpdateCoordinator, event: dict) -> None:
     skills_data = current_data.get("skills", {})
     air_comfort = current_data.get("air_comfort", {})
     away_mode = current_data.get("away_mode", None)
+    holiday_mode = current_data.get("holiday_mode", None)
+    guest_mode = current_data.get("guest_mode", None)
+    insights_data = current_data.get("insights", None)
+    active_schedule_profile = current_data.get("active_schedule_profile", None)
+    outdoor_weather = current_data.get("outdoor_weather", None)
     cloud_sync = current_data.get("cloud_sync", {})
     updated = False
 
@@ -300,6 +327,12 @@ def handle_event(coordinator: DataUpdateCoordinator, event: dict) -> None:
                 updated = True
                 break
 
+    elif event_type == "skill_guest_mode":
+        if not isinstance(guest_mode, dict):
+            guest_mode = {}
+        guest_mode["enabled"] = bool(event.get("enabled", False))
+        updated = True
+
     if updated:
         coordinator.async_set_updated_data(
             {
@@ -309,6 +342,11 @@ def handle_event(coordinator: DataUpdateCoordinator, event: dict) -> None:
                 "skills": skills_data,
                 "air_comfort": air_comfort,
                 "away_mode": away_mode,
+                "holiday_mode": holiday_mode,
+                "guest_mode": guest_mode,
+                "insights": insights_data,
+                "active_schedule_profile": active_schedule_profile,
+                "outdoor_weather": outdoor_weather,
                 "cloud_sync": cloud_sync,
             }
         )

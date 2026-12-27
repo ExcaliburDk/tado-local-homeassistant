@@ -42,12 +42,15 @@ async def async_setup_entry(
         if device.get("device_type") == MASTER_DEVICE:
             entities.append(TadoAwayModeSwitch(coordinator, device, base_url))
             entities.append(TadoHolidayModeSwitch(coordinator, device, base_url))
+            entities.append(TadoGuestModeSwitch(coordinator, device, base_url))
             if cloud_sync or status_sync:
                 entities.append(TadoCloudAutoSyncSwitch(coordinator, device, base_url))
                 entities.append(TadoCloudSyncDevicesSwitch(coordinator, device, base_url))
                 entities.append(TadoCloudNightEconomySwitch(coordinator, device, base_url))
                 entities.append(TadoCloudAutoThrottleSwitch(coordinator, device, base_url))
             if skills:
+                if "early_start" in skills:
+                    entities.append(TadoOptimalStopSwitch(coordinator, device, base_url))
                 for skill_id, icon in SKILL_IDS:
                     if skill_id in skills:
                         entities.append(
@@ -58,6 +61,8 @@ async def async_setup_entry(
     zones = coordinator.data.get("zones", []) if coordinator.data else []
     for zone in zones:
         entities.append(TadoZoneLocalScheduleSwitch(coordinator, zone, base_url))
+        entities.append(TadoZoneAwayScheduleSwitch(coordinator, zone, base_url))
+        entities.append(TadoZoneGuestExemptSwitch(coordinator, zone, base_url))
         entities.append(TadoZoneChildLockSwitch(coordinator, zone, base_url))
         entities.append(TadoZoneExternalWindowSwitch(coordinator, zone, base_url))
         entities.append(TadoZoneExternalTempSwitch(coordinator, zone, base_url))
@@ -598,3 +603,200 @@ class TadoZoneExternalTempSwitch(_TadoZoneExternalOptInSwitch):
             coordinator, zone_data, base_url,
             "ext_temp_enabled", "external_temp_optin", "mdi:thermometer-probe",
         )
+
+
+class TadoGuestModeSwitch(CoordinatorEntity, SwitchEntity):
+    """Global switch to enable Guest Mode (keeps guest_exempt rooms warm when Away)."""
+
+    _attr_has_entity_name = True
+    _attr_icon = "mdi:account-multiple-check-outline"
+    _attr_translation_key = "guest_mode"
+
+    def __init__(self, coordinator, device_data, base_url):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._base_url = base_url
+        self._attr_unique_id = f"tado_local_guest_mode_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def is_on(self) -> bool:
+        gm = self.coordinator.data.get("guest_mode") if self.coordinator.data else None
+        if isinstance(gm, dict):
+            return bool(gm.get("enabled", False))
+        aw = self.coordinator.data.get("away_mode") if self.coordinator.data else None
+        return bool(isinstance(aw, dict) and aw.get("guest_mode", False))
+
+    async def _set_guest(self, enabled: bool) -> None:
+        url = f"{self._base_url}/api/skills/guest"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={"enabled": enabled}) as resp:
+                if resp.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed toggling Guest Mode: %s", await resp.text())
+        except Exception as err:
+            _LOGGER.error("Error toggling Guest Mode: %s", err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_guest(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_guest(False)
+
+
+class TadoOptimalStopSwitch(CoordinatorEntity, SwitchEntity):
+    """Toggle Optimal Stop (coast-in before cooler schedule transitions)."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:waves-arrow-right"
+    _attr_translation_key = "optimal_stop"
+
+    def __init__(self, coordinator, device_data, base_url):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._base_url = base_url
+        self._attr_unique_id = f"tado_local_optimal_stop_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def is_on(self) -> bool:
+        skills = self.coordinator.data.get("skills", {}) if self.coordinator.data else {}
+        es = skills.get("early_start", {}) if isinstance(skills, dict) else {}
+        cfg = es.get("config", {}) if isinstance(es, dict) else {}
+        return bool(cfg.get("optimal_stop_enabled", True))
+
+    async def _set_opt(self, enabled: bool) -> None:
+        url = f"{self._base_url}/api/skills/early_start/config"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={"config": {"optimal_stop_enabled": enabled}}) as resp:
+                if resp.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed toggling Optimal Stop: %s", await resp.text())
+        except Exception as err:
+            _LOGGER.error("Error toggling Optimal Stop: %s", err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_opt(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_opt(False)
+
+
+class TadoZoneGuestExemptSwitch(CoordinatorEntity, SwitchEntity):
+    """Mark a room as Guest Exempt so it stays on Home schedule while Guest Mode is on."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:bed-outline"
+    _attr_translation_key = "guest_exempt"
+
+    def __init__(self, coordinator, zone_data, base_url):
+        super().__init__(coordinator)
+        self._zone_id = zone_data.get("zone_id") or zone_data.get("id")
+        self._zone_name = zone_data.get("name")
+        self._tado_zone_id = zone_data.get("tado_zone_id", "")
+        self._base_url = base_url
+        self._attr_unique_id = f"tado_local_guest_exempt_{self._zone_id}"
+
+    @property
+    def device_info(self):
+        return {
+            "configuration_url": f"https://app.tado.com/en/main/home/zoneV2/{self._tado_zone_id}/",
+            "identifiers": {(DOMAIN, "zone", self._zone_id)},
+            "name": self._zone_name,
+            "manufacturer": MANUFACTURER,
+            "model": format_model("zone_control"),
+        }
+
+    @property
+    def is_on(self) -> bool:
+        zones = self.coordinator.data.get("zones", []) if self.coordinator.data else []
+        for z in zones:
+            if (z.get("zone_id") or z.get("id")) == self._zone_id:
+                return bool(z.get("guest_exempt", False))
+        return False
+
+    async def _set_exempt(self, enabled: bool) -> None:
+        url = f"{self._base_url}/zones/{self._zone_id}/presence"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={"guest_exempt": enabled}) as resp:
+                if resp.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed updating guest_exempt for zone %s: %s", self._zone_id, await resp.text())
+        except Exception as err:
+            _LOGGER.error("Error updating guest_exempt for zone %s: %s", self._zone_id, err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_exempt(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_exempt(False)
+
+
+class TadoZoneAwayScheduleSwitch(CoordinatorEntity, SwitchEntity):
+    """Enable/disable dedicated Away Schedule for a zone."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+    _attr_icon = "mdi:calendar-export-outline"
+    _attr_translation_key = "away_schedule"
+
+    def __init__(self, coordinator, zone_data, base_url):
+        super().__init__(coordinator)
+        self._zone_id = zone_data.get("zone_id") or zone_data.get("id")
+        self._zone_name = zone_data.get("name")
+        self._tado_zone_id = zone_data.get("tado_zone_id", "")
+        self._base_url = base_url
+        self._attr_unique_id = f"tado_local_away_schedule_{self._zone_id}"
+
+    @property
+    def device_info(self):
+        return {
+            "configuration_url": f"https://app.tado.com/en/main/home/zoneV2/{self._tado_zone_id}/",
+            "identifiers": {(DOMAIN, "zone", self._zone_id)},
+            "name": self._zone_name,
+            "manufacturer": MANUFACTURER,
+            "model": format_model("zone_control"),
+        }
+
+    @property
+    def is_on(self) -> bool:
+        zones = self.coordinator.data.get("zones", []) if self.coordinator.data else []
+        for z in zones:
+            if (z.get("zone_id") or z.get("id")) == self._zone_id:
+                return bool(z.get("away_schedule_enabled", False))
+        return False
+
+    async def _set_away_sched(self, enabled: bool) -> None:
+        url = f"{self._base_url}/zones/{self._zone_id}/schedule/away/toggle"
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(url, json={"enabled": enabled}) as resp:
+                if resp.status == 200:
+                    await self.coordinator.async_request_refresh()
+                else:
+                    _LOGGER.error("Failed toggling away schedule for zone %s: %s", self._zone_id, await resp.text())
+        except Exception as err:
+            _LOGGER.error("Error toggling away schedule for zone %s: %s", self._zone_id, err)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_away_sched(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_away_sched(False)

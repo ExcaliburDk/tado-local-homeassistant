@@ -56,6 +56,9 @@ async def async_setup_entry(
             entities.append(TadoApiCallsLeft(coordinator, device))
             entities.append(TadoApiCallsUsed(coordinator, device))
             entities.append(TadoActiveScheduleProfile(coordinator, device))
+            entities.append(TadoHealthScoreSensor(coordinator, device))
+            entities.append(TadoActiveInsightsSensor(coordinator, device))
+            entities.append(TadoSuppressedWritesSensor(coordinator, device))
             if cloud_sync:
                 entities.append(TadoCloudSafeMaxSyncs(coordinator, device))
                 entities.append(TadoCloudPlannedCalls(coordinator, device))
@@ -458,6 +461,8 @@ class TadoZoneHeatingRate(TadoZoneBaseSensor):
         return {
             "sample_count": tp.get("sample_count", 0),
             "minutes_per_degree": tp.get("minutes_per_degree"),
+            "cooling_rate_c_per_hour": tp.get("cooling_rate_c_per_hour"),
+            "cooling_sample_count": tp.get("cooling_sample_count", 0),
             "max_preheat_minutes": tp.get("max_preheat_minutes"),
             "adaptive_enabled": tp.get("adaptive_enabled", True),
         }
@@ -812,3 +817,109 @@ class TadoActiveScheduleProfile(CoordinatorEntity, SensorEntity):
             "block_count": prof.get("block_count"),
             "updated_at": prof.get("updated_at"),
         }
+
+
+class TadoHealthScoreSensor(CoordinatorEntity, SensorEntity):
+    """Composite 0-100 Home Health Score from Actionable Insights."""
+
+    _attr_has_entity_name = True
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:heart-pulse"
+    _attr_translation_key = "health_score"
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator, device_data):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._attr_unique_id = f"tado_local_health_score_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def native_value(self):
+        ins = self.coordinator.data.get("insights") if self.coordinator.data else None
+        if isinstance(ins, dict) and ins.get("health_score") is not None:
+            return ins.get("health_score")
+        st = self.coordinator.data.get("status", {}) if self.coordinator.data else {}
+        return st.get("health_score", 100)
+
+    @property
+    def extra_state_attributes(self):
+        ins = self.coordinator.data.get("insights") if self.coordinator.data else None
+        if not isinstance(ins, dict):
+            return {}
+        return {
+            "summary": ins.get("summary"),
+            "top_severity": ins.get("top_severity"),
+            "total_active": ins.get("total_active", 0),
+            "counts": ins.get("counts"),
+            "weekly_digest": ins.get("weekly_digest"),
+        }
+
+
+class TadoActiveInsightsSensor(CoordinatorEntity, SensorEntity):
+    """Count and details of active deduplicated Actionable Insights."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:lightbulb-alert-outline"
+    _attr_translation_key = "active_insights"
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator, device_data):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._attr_unique_id = f"tado_local_active_insights_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def native_value(self):
+        ins = self.coordinator.data.get("insights") if self.coordinator.data else None
+        if isinstance(ins, dict):
+            return ins.get("total_active", 0)
+        st = self.coordinator.data.get("status", {}) if self.coordinator.data else {}
+        return st.get("active_insights", 0)
+
+    @property
+    def extra_state_attributes(self):
+        ins = self.coordinator.data.get("insights") if self.coordinator.data else None
+        if not isinstance(ins, dict):
+            return {}
+        return {
+            "summary": ins.get("summary"),
+            "insights": ins.get("insights", []),
+        }
+
+
+class TadoSuppressedWritesSensor(CoordinatorEntity, SensorEntity):
+    """Number of redundant HomeKit writes prevented by Smart Action Guard."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_icon = "mdi:shield-sync-outline"
+    _attr_translation_key = "suppressed_writes"
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator, device_data):
+        super().__init__(coordinator)
+        self._device_id = device_data.get("device_id") or device_data.get("id")
+        self._attr_unique_id = f"tado_local_suppressed_writes_{self._device_id}"
+        self._device_info_data = {"identifiers": {(DOMAIN, "device", self._device_id)}}
+
+    @property
+    def device_info(self):
+        return self._device_info_data
+
+    @property
+    def native_value(self):
+        st = self.coordinator.data.get("status", {}) if self.coordinator.data else {}
+        return st.get("suppressed_writes", 0)

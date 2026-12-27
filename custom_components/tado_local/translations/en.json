@@ -108,6 +108,15 @@
       },
       "active_schedule_profile": {
         "name": "Active Schedule Profile"
+      },
+      "health_score": {
+        "name": "Home Health Score"
+      },
+      "active_insights": {
+        "name": "Active Insights"
+      },
+      "suppressed_writes": {
+        "name": "Action Guard Suppressed Writes"
       }
     },
     "binary_sensor": {
@@ -196,6 +205,35 @@
       },
       "skill_care_protect": {
         "name": "Skill: Care & Protect"
+      },
+      "guest_mode": {
+        "name": "Guest Mode"
+      },
+      "optimal_stop": {
+        "name": "Optimal Stop (Coast-in)"
+      },
+      "guest_exempt": {
+        "name": "Guest Exempt"
+      },
+      "away_schedule": {
+        "name": "Dedicated Away Schedule"
+      }
+    },
+    "select": {
+      "zone_presence_mode": {
+        "name": "Room Presence",
+        "state": {
+          "follow_home": "Follow Home/Away",
+          "occupied": "Always Occupied",
+          "unoccupied": "Empty (Setback)"
+        }
+      },
+      "valve_control_mode": {
+        "name": "Smart Valve Control Mode",
+        "state": {
+          "offset": "Offset Sync",
+          "valve_target": "Valve Target (Local)"
+        }
       }
     },
     "number": {
@@ -382,6 +420,14 @@
     "report_external_temperature": {
       "name": "Report External Room Temperature",
       "description": "Forward an external room temperature reading for optional TRV offset calibration."
+    },
+    "set_zone_presence": {
+      "name": "Set Room Presence & Guest Exemption",
+      "description": "Set per-room occupancy mode (follow_home, occupied, unoccupied) and guest exemption."
+    },
+    "set_guest_mode": {
+      "name": "Set Guest Mode",
+      "description": "Enable or disable Guest Mode across rooms marked Guest Exempt."
     }
   }
 }

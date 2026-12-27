@@ -389,6 +389,14 @@ configure_external_sensors:
       description: "Also write the computed offset to the TRV via Tado Cloud API."
       selector:
         boolean:
+    valve_control_mode:
+      required: false
+      description: "Compensation mode: 'offset' (TRV offset sync) or 'valve_target' (local HomeKit target compensation)."
+      selector:
+        select:
+          options:
+            - "offset"
+            - "valve_target"
 
 report_external_window:
   description: "Forward an opt-in external window/door contact state change to a Tado Local zone."
@@ -435,3 +443,46 @@ report_external_temperature:
       description: "Optional thermometer entity/name for diagnostics."
       selector:
         text:
+
+set_zone_presence:
+  description: "Set per-room presence override (follow_home, occupied, unoccupied) and guest exemption."
+  fields:
+    zone_id:
+      required: true
+      description: "Zone ID."
+      selector:
+        number:
+          min: 1
+          mode: box
+    presence_mode:
+      required: false
+      description: "Room presence override."
+      selector:
+        select:
+          options:
+            - "follow_home"
+            - "occupied"
+            - "unoccupied"
+    guest_exempt:
+      required: false
+      description: "Keep room on Home schedule when Guest Mode is enabled."
+      selector:
+        boolean:
+    unoccupied_temp:
+      required: false
+      description: "Custom setback temperature (5-25°C) when presence_mode is unoccupied."
+      selector:
+        number:
+          min: 5
+          max: 25
+          step: 0.5
+          unit_of_measurement: "°C"
+
+set_guest_mode:
+  description: "Enable or disable Guest Mode to keep exempted rooms warm when house enters Away."
+  fields:
+    enabled:
+      required: true
+      description: "True to enable Guest Mode."
+      selector:
+        boolean:

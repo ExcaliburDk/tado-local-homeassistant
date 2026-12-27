@@ -255,6 +255,14 @@ class TadoLocalClimate(CoordinatorEntity, ClimateEntity):
             attrs["local_schedule_enabled"] = is_local
             if "local_schedule_blocks" in zone_obj:
                 attrs["local_schedule_blocks"] = zone_obj.get("local_schedule_blocks")
+            if "presence_mode" in zone_obj:
+                attrs["presence_mode"] = zone_obj.get("presence_mode")
+            if "guest_exempt" in zone_obj:
+                attrs["guest_exempt"] = zone_obj.get("guest_exempt")
+            if "away_schedule_enabled" in zone_obj:
+                attrs["away_schedule_enabled"] = zone_obj.get("away_schedule_enabled")
+            if zone_obj.get("optimal_stop"):
+                attrs["optimal_stop"] = zone_obj.get("optimal_stop")
         return attrs
 
     async def async_set_temperature(self, **kwargs) -> None:
@@ -272,6 +280,8 @@ class TadoLocalClimate(CoordinatorEntity, ClimateEntity):
             params["heating_mode"] = str(mode)
         if not params:
             return
+        if temperature != -1:
+            params["skip_redundant"] = "true"
 
         session = async_get_clientsession(self.hass)
         try:
