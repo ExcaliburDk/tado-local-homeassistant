@@ -3,43 +3,54 @@
 ![Tado Local](https://img.shields.io/badge/Tado-Local_Control-blue.svg)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Compatible-green.svg)
 ![IoT Class](https://img.shields.io/badge/IoT_Class-Local_Push-orange.svg)
-![Latest Version](https://img.shields.io/badge/Version-v1.6.0-brightgreen.svg)
+![Latest Version](https://img.shields.io/badge/Version-v1.8.0-brightgreen.svg)
 ![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)
 
 ## 🚀 Introduction
-This custom integration for **Home Assistant** allows you to interface completely locally with your Tado devices via the **TadoLocal** bridge (e.g. running on QNAP NAS, Docker, or Raspberry Pi).
+This custom integration for **Home Assistant** interfaces completely locally with your Tado devices via the **TadoLocal** bridge server ([ExcaliburDk/tado-local-server](https://github.com/ExcaliburDk/tado-local-server), e.g., running on QNAP NAS, Docker, or Raspberry Pi).
 
-Unlike the standard Tado cloud integration, **this component does not rely on Tado Cloud for routine heating operations**. It communicates directly with the local bridge service via HomeKit and REST to retrieve real-time state and send commands. This ensures instant updates, zero internet latency, full offline functionality during internet outages, and eliminates Tado Cloud API rate limits.
+Unlike the standard Tado cloud integration, **this component does not depend on Tado Cloud for routine heating operations**. It communicates directly with your local bridge via HomeKit and REST + Server-Sent Events (SSE) for instant local push updates, offline resilience, adaptive comfort, energy analytics, and full protection against Tado Cloud API rate limits.
 
 ---
 
 ## ✨ Key Features
 
-- **100% Local Push Control**:
-  - Uses Server-Sent Events (SSE) to update Home Assistant instantly the moment a change occurs (target temp, valve adjustment, window open).
-  - Operates independently of Tado cloud servers.
-- **Full Climate Control**:
-  - `HEAT`: Set target temperature (5.0 °C to 25.0 °C in 0.5 °C steps).
-  - `AUTO`: Resumes Tado Smart Schedule (`heating_enabled=true&persistant=true`).
-  - `OFF`: Shuts off zone heating (maintains frost protection setpoint).
-- **Real-time HVAC Action (`hvac_action`)**:
-  - Displays actual valve state on Home Assistant cards: **Heating** (when valve is actively demanding heat), **Idle** (target reached), **Cooling**, or **Off**.
-- **Thermostat Device & Room Mapping**:
-  - Physical thermostat devices are automatically named after their assigned room: `Tado <Room> (<Serial>)` (e.g. `Tado Entrance (VA1229472256)`).
-  - Automatically suggests the corresponding Home Assistant Area for easy organization.
-- **Physical Device Identification ("Identify / Blink Display")**:
-  - Adds an **Identify (Blink Display)** button for each physical radiator thermostat (VAxxx). Clicking it makes the thermostat's LED matrix blink, making physical device identification effortless.
-- **On-Demand Cloud & Battery Sync**:
-  - Dedicated **Sync Cloud and Batteries** button (`button.tado_local_sync_cloud_and_batteries`) triggers an instant background fetch (`POST /refresh/cloud`) to update battery levels and API quota stats.
-- **Comprehensive Sensors**:
-  - **Climate**: Thermostat entities for each zone with target temp, current temp, and `battery_low` attribute.
-  - **Sensors**: Humidity levels, target/current temperatures, server status, API rate limit counters (Daily Limit, Used %, Remaining calls).
-  - **Binary Sensors**: Heating active, cooling active, window open detection, battery warning.
-  - **Configuration**: Configurable window open detection and timeout entities (up to 480 min).
+- **100% Local Push Control & Zeroconf Discovery**:
+  - Instant Server-Sent Events (SSE) push stream updates climate, device, energy, and skill states immediately.
+  - Automatic network discovery (`_http._tcp.local.` `tado-local*`).
+- **Rich Climate Control (`hvac_action` & Control Source)**:
+  - `HEAT` (`5.0 °C`–`30.0 °C` respecting per-zone limits), `AUTO` (resumes Local Schedule or Tado Schedule without unnecessary Cloud calls), and `OFF` (frost protection).
+  - Live `hvac_action` (`heating / idle / cooling / off`), valve opening `%`, and control-source attributes.
+- **Home Health Score, Energy & Hygrothermal Sensors**:
+  - Hub sensors: **Home Health Score (`0–100`)**, **Active Insights**, **Active Heat Demand (`W`)**, **Total Energy Today (`kWh` + cost / `m³` / meter calibration factor)**, **Action Guard Suppressed Writes**, and **Cloud Quota & Safe Syncs/Day**.
+  - Per-zone sensors: **VTT Mould Growth Index (`0–6`)**, **Hours Since Last Aired**, **Zone Energy Today (`kWh` + active Watts)**, **Dew Point**, **Mold Risk** (`indoor/outdoor AH`, `wall_surface_temp`, `operative_temp`), **Estimated & Cloud Valve Opening (%)**, **Heating Today / 7 Days**, **Learned Heating Rate (`°C/h`)**, **Control Source**, and **Active Override**.
+- **Full Automation Controls (Switches, Binary Sensors, Selects, Numbers, Buttons & Services)**:
+  - Binary sensors for **Heating / Cooling Active**, **Open Window**, **Airing Overdue**, **Ventilation Advisable**, **Mold Risk Warning**, **Boost / Override Active**, **Valve Exercise Active**, **Cloud Quota Throttled**, **Thermostat Offline**, and **Low Battery**.
+  - Switches for **Away / Holiday / Guest Mode**, global & per-zone **Operative Temperature ($T_{\text{op}}$) Comfort Boost**, **Optimal Stop (Coast-in)**, **Dedicated Away Schedule**, **Guest Exempt**, **Child Lock**, **Cloud Auto-Throttle & Night Economy**, **Optional External Window / Temp Calibration**, and **All 5 Skills**.
+  - Selects for **Room Presence** (`Follow Home/Away`, `Always Occupied`, `Empty Setback`) and **Smart Valve Control Mode** (`Offset Sync` vs. `Local Valve Target`).
+  - Buttons for **Identify (Blink Display)**, **Boost (30m) / Resume Schedule**, **Flush Valve (Summer Flush)**, **Mark Freshly Aired**, **Resume Heating (Cancel Window)**, and **Sync Cloud and Batteries**.
 
 ---
 
 ## 📋 Changelog
+
+### v1.8.0 *(Requires `tado-local-server` v2.5.0+)*
+- 🍃 **Dynamic VTT Mould Index & Operative Temperature ($T_{\text{op}}$) Comfort Boost**:
+  - Added per-room **VTT Mould Index** diagnostic sensor (`0.0–6.0` with `vtt_risk`, `vtt_dry_hours`, `operative_temp`, `operative_boost_c`) and enriched `Mold Risk` attributes.
+  - Added global **Operative Temperature Comfort Boost** switch and per-room **Operative Cold-Wall Boost** switch.
+- 🔋 **Energy Estimator, Active Watts & Meter Auto-Calibration**:
+  - Added Hub **Active Heat Demand (`W`)**, **Total Energy Today (`kWh`)** (with cost, 7d, `m³`, and calibration factor), and per-room **Energy Today (`kWh`)** sensors.
+  - Added `tado_local.configure_energy` and `tado_local.record_meter_reading` services.
+- 🌬️ **Ventilation / Air-Exchange Tracker ("Sidst udluftet")**:
+  - Added per-room **Hours Since Last Aired** sensor, **Airing Overdue** (`problem`) binary sensor, **Mark Freshly Aired** button, and `tado_local.mark_room_aired` service.
+
+### v1.7.0 *(Requires `tado-local-server` v2.4.0+)*
+- ❤️ **Home Health Score & Actionable Insights**:
+  - Added Hub **Home Health Score (`0–100`)**, **Active Insights**, and **Action Guard Suppressed Writes** sensors.
+- 🏡 **Dedicated Away Schedule, Room Presence & Guest Mode**:
+  - Added **Guest Mode** switch (`tado_local.set_guest_mode`), per-room **Guest Exempt** and **Dedicated Away Schedule** switches, and **Room Presence** select (`follow_home / occupied / unoccupied` + `tado_local.set_zone_presence`).
+- 🎛️ **Optimal Stop & Valve Target Mode**:
+  - Added **Optimal Stop (Coast-in)** switch and **Smart Valve Control Mode** select (`offset` vs. `valve_target`).
 
 ### v1.6.0
 - 🌦️ **Weather-Compensated Early Start & Presence-Aware Overrides**:
@@ -131,7 +142,7 @@ Unlike the standard Tado cloud integration, **this component does not rely on Ta
 ## 🛠️ Prerequisites
 
 You must have the **TadoLocal** server running on your local network (e.g. running as a Docker container on QNAP NAS, Synology, Unraid, or Linux):
-- GitHub Repository: [ExcaliburDk/tado-local-server](https://github.com/ExcaliburDk/tado-local-server)
+- GitHub Repository: [ExcaliburDk/tado-local-server](https://github.com/ExcaliburDk/tado-local-server) (`v2.5.0+` recommended for `v1.8.0`)
 - Default API Port: `4407` (or `4408` if mapped).
 
 ---
